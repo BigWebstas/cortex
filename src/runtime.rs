@@ -34,11 +34,12 @@ use crate::mcp::AuthPolicy;
 use crate::observability::RuntimeObservability;
 use crate::otlp::{self, OtlpCounters, OtlpState};
 use crate::receiver::enrichment::EnrichmentConfig;
-use crate::{docker_ingest, mcp, receiver};
+use crate::{docker_ingest, receiver};
 
 mod agent_observatory;
 mod graph_refresh;
 mod inventory_refresh;
+mod mcp_state;
 
 pub struct RuntimeCore {
     pub config: Config,
@@ -57,6 +58,7 @@ pub struct RuntimeCore {
     otlp_counters: Arc<OtlpCounters>,
     auth_policy: AuthPolicy,
     observability: Arc<RuntimeObservability>,
+    observatory_stream: crate::agent_observatory::stream::StreamHub,
     fatal_shutdown: CancellationToken,
 }
 
@@ -439,6 +441,9 @@ impl RuntimeCore {
 
         let auth_policy = build_auth_policy(&config, is_stdio).await?;
 
+        let observatory_stream =
+            crate::agent_observatory::stream::StreamHub::new(&config.agent_observatory.stream);
+
         Ok(Self {
             config,
             pool,
@@ -451,6 +456,7 @@ impl RuntimeCore {
             otlp_counters: Arc::new(OtlpCounters::default()),
             auth_policy,
             observability,
+            observatory_stream,
             fatal_shutdown: CancellationToken::new(),
         })
     }
@@ -579,17 +585,6 @@ impl RuntimeCore {
             },
         );
         crate::agent_file_tail_ingest::router(state)
-    }
-
-    pub fn mcp_state(&self) -> mcp::AppState {
-        mcp::AppState {
-            service: self.service(),
-            config: self.config.mcp.clone(),
-            notifications_config: self.config.notifications.clone(),
-            otlp_counters: Arc::clone(&self.otlp_counters),
-            auth_policy: self.auth_policy.clone(),
-            observability: Arc::clone(&self.observability),
-        }
     }
 
     /// Borrow the resolved authentication policy. Useful for boot-time

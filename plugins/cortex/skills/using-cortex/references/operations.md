@@ -26,6 +26,11 @@ A single MCP tool, `mcp__cortex__cortex`, dispatches on a required `action` argu
 | `search_sessions` | Ranked grouped session search |
 | `session_investigate` | Bounded evidence bundle rooted at one AI session |
 | `evidence_scope` | Historical Agent Observatory evidence for a Git branch or worktree |
+| `agent_runs` | List Agent Observatory runs with bounded cursor pagination and filters |
+| `agent_run` | Inspect one Agent Observatory run with actors, worktree evidence, and commit summary |
+| `agent_run_events` | List bounded timeline events for one Agent Observatory run |
+| `repository_runs` | List bounded Agent Observatory runs scoped to one repository |
+| `agent_observatory_status` | Inspect Agent Observatory projector, Git observer, stream, OTLP, and web bundle health |
 | `abuse` | Abuse hits in AI transcripts with same-session context |
 | `abuse_incidents` | Groups abuse hits into scored incident candidates |
 | `abuse_investigate` | Expands incidents into deterministic evidence bundles |

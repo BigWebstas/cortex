@@ -33,6 +33,10 @@ fn test_state_no_auth() -> (AppState, tempfile::TempDir) {
             otlp_counters: Arc::new(crate::otlp::OtlpCounters::default()),
             auth_policy: AuthPolicy::LoopbackDev,
             observability: Arc::new(crate::observability::RuntimeObservability::default()),
+            observatory_config: crate::config::AgentObservatoryConfig::default(),
+            observatory_stream: crate::agent_observatory::stream::StreamHub::new(
+                &crate::config::AgentObservatoryStreamConfig::default(),
+            ),
         },
         dir,
     )
@@ -64,6 +68,10 @@ fn test_state_with_token(token: String) -> (AppState, tempfile::TempDir) {
             // Mounted { auth_state: None } = static-bearer only; AuthLayer IS applied.
             auth_policy: AuthPolicy::Mounted { auth_state: None },
             observability: Arc::new(crate::observability::RuntimeObservability::default()),
+            observatory_config: crate::config::AgentObservatoryConfig::default(),
+            observatory_stream: crate::agent_observatory::stream::StreamHub::new(
+                &crate::config::AgentObservatoryStreamConfig::default(),
+            ),
         },
         dir,
     )
@@ -744,6 +752,10 @@ async fn test_state_with_oauth() -> (AppState, tempfile::TempDir) {
             auth_state: Some(Arc::new(auth_state)),
         },
         observability: Arc::new(crate::observability::RuntimeObservability::default()),
+        observatory_config: crate::config::AgentObservatoryConfig::default(),
+        observatory_stream: crate::agent_observatory::stream::StreamHub::new(
+            &crate::config::AgentObservatoryStreamConfig::default(),
+        ),
     };
 
     (state, dir)

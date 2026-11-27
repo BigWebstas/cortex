@@ -47,7 +47,10 @@ fn ops_test_state(
         json!({"contract_version": "1.0.0"}),
     )
     .unwrap()
-    .with_agent_observatory(&observatory_config);
+    .with_agent_observatory((
+        &observatory_config,
+        crate::agent_observatory::stream::StreamHub::new(&observatory_config.stream),
+    ));
     (state, pool, dir)
 }
 

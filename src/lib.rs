@@ -250,6 +250,10 @@ pub mod testing {
             otlp_counters: Arc::new(OtlpCounters::default()),
             auth_policy: policy,
             observability: Arc::new(crate::observability::RuntimeObservability::default()),
+            observatory_config: crate::config::AgentObservatoryConfig::default(),
+            observatory_stream: crate::agent_observatory::stream::StreamHub::new(
+                &crate::config::AgentObservatoryStreamConfig::default(),
+            ),
         }
     }
 
@@ -278,6 +282,10 @@ pub mod testing {
                 auth_state: Some(auth_state),
             },
             observability: Arc::new(crate::observability::RuntimeObservability::default()),
+            observatory_config: crate::config::AgentObservatoryConfig::default(),
+            observatory_stream: crate::agent_observatory::stream::StreamHub::new(
+                &crate::config::AgentObservatoryStreamConfig::default(),
+            ),
         }
     }
 

@@ -3,6 +3,9 @@
   "arguments": {
     "search": {"query":"cortex"},
     "evidence_scope": {"branch":"main"},
+    "agent_run": {"run_key":"missing-live-run"},
+    "agent_run_events": {"run_key":"missing-live-run"},
+    "repository_runs": {"repository_id":999999},
     "session_investigate": {"session_id":"mcp-live-session"},
     "host_state": {"host":"missing-live-host"},
     "correlate": {"query":"cortex","reference_time":"2026-08-27T12:00:00Z"},
@@ -36,9 +39,9 @@
     "file_tails": {"op":"list"},
     "notifications_test": {}
   },
-  "allowed_not_found": [],
+  "allowed_not_found": ["agent_run", "agent_run_events", "repository_runs"],
   "required_key": {
-    "abuse":"matches","abuse_incidents":"incidents","abuse_investigate":"evidence","ai_correlate":"anchors","anomalies":"hosts","apps":"apps",
+    "abuse":"matches","abuse_incidents":"incidents","abuse_investigate":"evidence","agent_observatory_status":"schema_version","agent_runs":"runs","ai_correlate":"anchors","anomalies":"hosts","apps":"apps",
     "clock_skew":"hosts","compare":"delta_total_logs","compose_status":"runtime_state","correlate":"reference_time","correlate_state":"window",
     "artifact_evidence":"events","artifact_evidence_record":"inserted","context":"reference","errors":"summary","file_tails":"sources","filter":"logs","fleet_state":"summary","get":"log","help":"help","hook_events":"events","hook_incidents":"incidents",
     "hook_investigate":"evidence","hosts":"hosts","incident_context":"total_logs","ingest_rate":"buckets","list_ai_projects":"projects",

@@ -48,6 +48,11 @@ selects one of the actions below. The mechanically generated current count is in
 | `search_sessions` | `cortex:read` | cheap | FTS5 search over AI transcript sessions |
 | `session_investigate` | `cortex:read` | expensive | Bounded evidence bundle rooted at one AI session |
 | `evidence_scope` | `cortex:read` | moderate | Historical Agent Observatory evidence for a Git branch or worktree |
+| `agent_runs` | `cortex:read` | cheap | List Agent Observatory runs with bounded cursor pagination and filters (MCP cap 50) |
+| `agent_run` | `cortex:read` | cheap | Inspect one Agent Observatory run with actors, worktree evidence, and commit summary |
+| `agent_run_events` | `cortex:read` | moderate | List bounded timeline events for one Agent Observatory run (MCP cap 100) |
+| `repository_runs` | `cortex:read` | cheap | List bounded Agent Observatory runs scoped to one repository (MCP cap 50) |
+| `agent_observatory_status` | `cortex:read` | cheap | Inspect Agent Observatory projector, Git observer, stream, OTLP, and web bundle health |
 | `abuse` | `cortex:read` | moderate | Abuse-term hits with same-session context |
 | `abuse_incidents` | `cortex:read` | moderate | Grouped abuse incident candidates |
 | `abuse_investigate` | `cortex:read` | expensive | Evidence bundles for abuse incidents |

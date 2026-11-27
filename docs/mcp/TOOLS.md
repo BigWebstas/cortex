@@ -27,6 +27,11 @@ cortex exposes one MCP tool named `cortex`. The required
 | `search_sessions` | Ranked grouped session search |
 | `session_investigate` | Bounded evidence bundle rooted at one AI session |
 | `evidence_scope` | Historical Agent Observatory evidence for a Git branch or worktree |
+| `agent_runs` | List Agent Observatory runs with bounded cursor pagination and filters |
+| `agent_run` | Inspect one Agent Observatory run with actors, worktree evidence, and commit summary |
+| `agent_run_events` | List bounded timeline events for one Agent Observatory run |
+| `repository_runs` | List bounded Agent Observatory runs scoped to one repository |
+| `agent_observatory_status` | Inspect Agent Observatory projector, Git observer, stream, OTLP, and web bundle health |
 | `abuse` | Abuse hits in AI transcripts with same-session context |
 | `abuse_incidents` | Groups abuse hits into scored incident candidates |
 | `abuse_investigate` | Expands incidents into deterministic evidence bundles |
@@ -216,6 +221,52 @@ Optional `kinds`, `since`, `until`, `limit`, and `include_payload` filters apply
 
 There is no live evidence stream yet; poll `evidence_scope` with the
 `next_after` cursor to pick up newly projected matches.
+
+## cortex agent_runs
+
+List Agent Observatory runs ordered by `(last_activity_at, id)` descending using opaque keyset cursors.
+
+Required argument: `action = "agent_runs"`
+
+Optional arguments: `repository_id`, `worktree_id`, `branch`, `status` (single or list of `RunStatus`), `tool` (single or list), `host`, `query`, `since`, `until`, `active_only`, `cursor`, `limit` (default 25, MCP cap 50).
+
+Unknown fields are rejected. Responses use the canonical `RunPage` shape (`runs`, `pagination`, `as_of`, `stream_cursor`) and set `pagination.truncated = true` with `next_cursor` when more runs remain.
+
+## cortex agent_run
+
+Inspect one Agent Observatory run in detail, including bounded `actors`, `worktree_evidence`, `available_event_kinds`, `commit_summary`, and `latest_stream_cursor`.
+
+Required arguments: `action = "agent_run"`, `run_key`
+
+Unknown fields are rejected. Unknown run keys return a `NotFound` error.
+
+## cortex agent_run_events
+
+List bounded timeline events for one Agent Observatory run.
+
+Required arguments: `action = "agent_run_events"`, `run_key`
+
+Optional arguments: `kind` (single or list of `EventKind`), `severity_min` (`0..=7`), `actor_key`, `trace_id`, `query`, `since`, `until`, `include` (`"payload"`), `order` (`"asc"` or `"desc"`, default `"desc"`), `cursor`, `limit` (default 50, MCP cap 100).
+
+Unknown fields are rejected. Responses use the canonical `EventPage` shape (`run_key`, `events`, `pagination`, `as_of`, `stream_cursor`).
+
+## cortex repository_runs
+
+List bounded Agent Observatory runs scoped to one repository (`repository_id` accepts either a positive integer or decimal digit string).
+
+Required arguments: `action = "repository_runs"`, `repository_id`
+
+Optional arguments: `worktree_id`, `branch`, `status`, `tool`, `host`, `query`, `since`, `until`, `active_only`, `cursor`, `limit` (default 25, MCP cap 50).
+
+Unknown fields are rejected. Unknown repositories return a `NotFound` error.
+
+## cortex agent_observatory_status
+
+Inspect Agent Observatory runtime health matching the OpenAPI `Status` contract (`enabled`, `schema_version`, `projection_version`, `projector`, `git_observer`, `stream`, `otlp`, `web`, `warnings`).
+
+Required argument: `action = "agent_observatory_status"`
+
+No additional arguments are accepted; unknown fields are rejected.
 
 ## cortex abuse
 

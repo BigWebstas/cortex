@@ -89,6 +89,11 @@ that registry by `src/mcp/schemas.rs::tool_definitions()`.
 | `search_sessions` | Ranked grouped session search | no |
 | `session_investigate` | Bounded evidence bundle rooted at one AI session | no |
 | `evidence_scope` | Historical Agent Observatory evidence for a Git branch or worktree | no |
+| `agent_runs` | List Agent Observatory runs with bounded cursor pagination and filters | no |
+| `agent_run` | Inspect one Agent Observatory run with actors, worktree evidence, and commit summary | no |
+| `agent_run_events` | List bounded timeline events for one Agent Observatory run | no |
+| `repository_runs` | List bounded Agent Observatory runs scoped to one repository | no |
+| `agent_observatory_status` | Inspect Agent Observatory projector, Git observer, stream, OTLP, and web bundle health | no |
 | `abuse` | Abuse-term detector with same-session context | no |
 | `abuse_incidents` | Groups abuse hits into scored incident candidates | no |
 | `abuse_investigate` | Expands incidents into deterministic evidence bundles | no |

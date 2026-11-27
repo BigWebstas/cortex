@@ -602,7 +602,7 @@ async fn serve_mcp() -> Result<()> {
             .map_err(|error| anyhow::anyhow!("invalid stream cursor configuration: {error:?}"))?,
             api::resolved_integration_profile(&runtime.config)?,
         )?
-        .with_agent_observatory(&runtime.config.agent_observatory);
+        .with_agent_observatory(runtime.observatory_state());
         app = app.merge(api::router(api_state)?);
         info!("Non-MCP API mounted under /api");
     }

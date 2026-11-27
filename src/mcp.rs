@@ -8,8 +8,11 @@ use crate::observability::RuntimeObservability;
 use crate::otlp::OtlpCounters;
 
 mod action_flags;
+mod action_types;
 mod actions;
+mod agent_observatory_schema;
 mod artifact_evidence_schema;
+mod exact_schemas;
 mod prompts;
 mod rmcp_server;
 mod routes;
@@ -98,6 +101,8 @@ pub struct AppState {
     /// implicit default. See [`AuthPolicy`].
     pub auth_policy: AuthPolicy,
     pub observability: Arc<RuntimeObservability>,
+    pub observatory_config: crate::config::AgentObservatoryConfig,
+    pub observatory_stream: crate::agent_observatory::stream::StreamHub,
 }
 
 /// Build an [`AuthLayer`] from an [`AuthPolicy`], or return `None` for

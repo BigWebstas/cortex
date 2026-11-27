@@ -278,7 +278,7 @@ macro_rules! string_enum {
         pub enum $name { $($variant),+ }
 
         impl $name {
-            #[cfg(test)]
+            #[allow(dead_code)]
             pub const ALL: &'static [Self] = &[$(Self::$variant),+];
             pub const fn as_str(self) -> &'static str {
                 match self { $(Self::$variant => $value),+ }

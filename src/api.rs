@@ -261,12 +261,15 @@ impl ApiState {
         self
     }
 
-    /// Applies the configured Agent Observatory settings and stream limits.
+    /// Applies the configured Agent Observatory settings and stream hub.
     pub fn with_agent_observatory(
         mut self,
-        config: &crate::config::AgentObservatoryConfig,
+        (config, stream): (
+            &crate::config::AgentObservatoryConfig,
+            crate::agent_observatory::stream::StreamHub,
+        ),
     ) -> Self {
-        self.observatory_stream = crate::agent_observatory::stream::StreamHub::new(&config.stream);
+        self.observatory_stream = stream;
         self.observatory_config = config.clone();
         self
     }

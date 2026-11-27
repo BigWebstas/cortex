@@ -65,6 +65,10 @@ fn test_state_with_token(token: Option<String>) -> (AppState, Arc<db::DbPool>, t
             otlp_counters: Arc::new(crate::otlp::OtlpCounters::default()),
             auth_policy: crate::mcp::AuthPolicy::LoopbackDev,
             observability: Arc::new(crate::observability::RuntimeObservability::default()),
+            observatory_config: crate::config::AgentObservatoryConfig::default(),
+            observatory_stream: crate::agent_observatory::stream::StreamHub::new(
+                &crate::config::AgentObservatoryStreamConfig::default(),
+            ),
         },
         pool,
         dir,
@@ -1477,7 +1481,12 @@ fn sample_args_for_action(action: &str) -> Option<serde_json::Value> {
         | "hook_events"
         | "hook_incidents"
         | "hook_investigate"
+        | "agent_runs"
+        | "agent_observatory_status"
         | "help" => json!({"action": action}),
+        "agent_run" => json!({"action": "agent_run", "run_key": "schema-test-run"}),
+        "agent_run_events" => json!({"action": "agent_run_events", "run_key": "schema-test-run"}),
+        "repository_runs" => json!({"action": "repository_runs", "repository_id": 1}),
         "skill_investigate" => json!({"action": action, "skill": "schema-test-skill"}),
         _ => return None,
     })
@@ -1542,6 +1551,11 @@ fn typed_unknown_field_samples() -> Vec<serde_json::Value> {
         "incident_context",
         "artifact_evidence",
         "artifact_evidence_record",
+        "agent_runs",
+        "agent_run",
+        "agent_run_events",
+        "repository_runs",
+        "agent_observatory_status",
     ]
     .into_iter()
     .filter_map(sample_args_for_action)
@@ -1666,6 +1680,28 @@ async fn schema_actions_are_dispatchable() {
         }],
     )
     .unwrap();
+    {
+        let conn = h.pool.get().unwrap();
+        conn.execute(
+            "INSERT INTO repositories(id, repository_key, hostname, common_git_dir, primary_path, display_name, first_seen_at, last_seen_at)
+             VALUES (1, 'schema-repo', 'schema-test-host', '/schema/repo/.git', '/schema/repo', 'schema-repo', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO agent_runs(
+                run_key, native_session_id, tool, provider_tool, hostname,
+                status, status_reason, status_observed_at, started_at, last_activity_at,
+                event_count, error_count, freshness_json
+             ) VALUES (
+                'schema-test-run', 'schema-sess', 'codex', 'codex', 'schema-test-host',
+                'active', 'active_signal', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z',
+                0, 0, '{}'
+             )",
+            [],
+        )
+        .unwrap();
+    }
     {
         let _guard = db::graph::GRAPH_TEST_LOCK.lock();
         db::graph::refresh_graph_projection(&h.pool).unwrap();

@@ -37,6 +37,7 @@ use super::actions;
 use help::tool_cortex_help;
 
 mod admin;
+mod agent_observatory;
 mod context;
 mod help;
 mod hook_incidents;
@@ -100,6 +101,13 @@ async fn dispatch_cortex_action(
         H::SearchSessions => tool_search_sessions(state, args).await,
         H::SessionInvestigate => tool_session_investigate(state, args).await,
         H::EvidenceScope => tool_evidence_scope(state, args).await,
+        H::AgentRuns => agent_observatory::tool_agent_runs(state, args).await,
+        H::AgentRun => agent_observatory::tool_agent_run(state, args).await,
+        H::AgentRunEvents => agent_observatory::tool_agent_run_events(state, args).await,
+        H::RepositoryRuns => agent_observatory::tool_repository_runs(state, args).await,
+        H::AgentObservatoryStatus => {
+            agent_observatory::tool_agent_observatory_status(state, args).await
+        }
         H::SearchAbuse => tool_search_abuse(state, args).await,
         H::AbuseIncidents => tool_abuse_incidents(state, args).await,
         H::AbuseInvestigate => tool_abuse_investigate(state, args).await,
@@ -508,7 +516,7 @@ pub(super) fn string_arg(args: &Value, name: &str) -> Option<String> {
 /// `invalid_params` (full-review AH1). All argument-shape failures in this
 /// module MUST go through this so classification is type-driven, not
 /// string-matched.
-fn invalid_input(message: String) -> anyhow::Error {
+pub(super) fn invalid_input(message: String) -> anyhow::Error {
     anyhow::Error::from(crate::app::ServiceError::InvalidInput(message))
 }
 

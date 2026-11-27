@@ -49,6 +49,10 @@ fn make_state(auth_policy: AuthPolicy) -> (AppState, Arc<DbPool>, tempfile::Temp
         otlp_counters: Arc::new(crate::otlp::OtlpCounters::default()),
         auth_policy,
         observability: Arc::new(crate::observability::RuntimeObservability::default()),
+        observatory_config: crate::config::AgentObservatoryConfig::default(),
+        observatory_stream: crate::agent_observatory::stream::StreamHub::new(
+            &crate::config::AgentObservatoryStreamConfig::default(),
+        ),
     };
     (state, pool, dir)
 }

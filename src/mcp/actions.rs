@@ -15,152 +15,12 @@ use super::action_flags::{
     MCP_INVESTIGATE_FLAGS, SKILL_EVENTS_FLAGS, SKILL_INCIDENT_FLAGS, SKILL_INVESTIGATE_FLAGS,
     TOPIC_CORRELATE_FLAGS,
 };
-
-/// The scope required to invoke a given action.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Scope {
-    /// Read-only query. Requires `cortex:read`.
-    Read,
-    /// State-mutating or outbound-notification operation. Requires
-    /// `cortex:admin`.
-    Admin,
-    /// Informational action — auth context required when policy is `Mounted`,
-    /// but no scope gate. Currently only `help`.
-    InfoOnly,
-}
-
-/// Expected relative cost for agent planning.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Cost {
-    /// Lightweight metadata or indexed query; safe as a first-pass action.
-    Cheap,
-    /// Bounded but may scan/aggregate more data; use after narrowing scope.
-    Moderate,
-    /// Broad scan, baseline comparison, or host-level diagnostic; use only
-    /// when a cheap/moderate pass leaves a concrete question.
-    Expensive,
-    /// State-changing operation.
-    Write,
-}
-
-impl Cost {
-    pub(super) fn as_str(self) -> &'static str {
-        match self {
-            Self::Cheap => "cheap",
-            Self::Moderate => "moderate",
-            Self::Expensive => "expensive",
-            Self::Write => "write",
-        }
-    }
-}
-
-/// Executable handler bound to an action registry row.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum ActionHandler {
-    SearchLogs,
-    FilterLogs,
-    TailLogs,
-    GetErrors,
-    ListHosts,
-    HomelabMap,
-    HostState,
-    FleetState,
-    CorrelateEvents,
-    CorrelateState,
-    GetStats,
-    GetStatus,
-    ListApps,
-    ListSessions,
-    RenderedSessionPage,
-    SearchSessions,
-    SessionInvestigate,
-    EvidenceScope,
-    SearchAbuse,
-    AbuseIncidents,
-    AbuseInvestigate,
-    AiCorrelate,
-    TopicCorrelate,
-    UsageBlocks,
-    ProjectContext,
-    ListAiTools,
-    ListAiProjects,
-    ListSourceIps,
-    Timeline,
-    Patterns,
-    Context,
-    GetLog,
-    IngestRate,
-    SilentHosts,
-    ClockSkew,
-    Anomalies,
-    Compare,
-    ComposeStatus,
-    ComposeDoctor,
-    UnaddressedErrors,
-    AckError,
-    UnackError,
-    NotificationsRecent,
-    FileTails,
-    NotificationsTest,
-    LlmInvocations,
-    SimilarIncidents,
-    RecurringErrorComparison,
-    IncidentContext,
-    Graph,
-    ArtifactEvidence,
-    ArtifactEvidenceRecord,
-    SkillEvents,
-    SkillIncidents,
-    SkillInvestigate,
-    McpEvents,
-    McpIncidents,
-    McpInvestigate,
-    HookEvents,
-    HookIncidents,
-    HookInvestigate,
-    Help,
-}
-
-/// Machine-readable input contract for an MCP action.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum ActionInputContract {
-    /// The action still relies on the shared flat schema and runtime parsing.
-    LegacyFlat,
-    /// The action advertises an exact allowed/required field set.
-    Exact {
-        /// Allowed fields other than the always-present `action` discriminator.
-        allowed: &'static [&'static str],
-        /// Required fields other than the always-required `action` discriminator.
-        required: &'static [&'static str],
-    },
-}
-
-/// Metadata for a single MCP action.
-#[derive(Debug)]
-pub(super) struct ActionSpec {
-    /// Action name as passed in the `action` field of the MCP request.
-    pub name: &'static str,
-    /// Required scope (or `InfoOnly` for auth-but-no-scope actions).
-    pub scope: Scope,
-    /// Short human-readable description for schemas, prompts, and help text.
-    pub description: &'static str,
-    /// Relative cost for agent/tool planning.
-    pub cost: Cost,
-    /// Registry-owned executable handler for this action.
-    pub handler: ActionHandler,
-    /// Machine-readable public input contract used to generate JSON Schema.
-    pub input_contract: ActionInputContract,
-    /// CLI flags for this action (canonical names). Drives completion + help.
-    pub flags: &'static [FlagSpec],
-    /// Copy-paste example invocations.
-    pub examples: &'static [&'static str],
-    /// Canonical flag a bare positional argument binds to (`None` = the action
-    /// takes no positional). E.g. `tail devhost` binds the positional to
-    /// `--host`.
-    pub positional: Option<&'static str>,
-    /// Zero-flag defaults applied when the user omits `--limit` / `--since`.
-    pub defaults: Defaults,
-}
+pub(super) use super::action_types::{ActionHandler, ActionInputContract, ActionSpec, Cost, Scope};
+use super::agent_observatory_schema::{
+    AGENT_OBSERVATORY_STATUS_ALLOWED, AGENT_RUN_ALLOWED, AGENT_RUN_EVENTS_ALLOWED,
+    AGENT_RUN_EVENTS_REQUIRED, AGENT_RUN_REQUIRED, AGENT_RUNS_ALLOWED, REPOSITORY_RUNS_ALLOWED,
+    REPOSITORY_RUNS_REQUIRED,
+};
 
 macro_rules! action_spec {
     // Exact short form: no CLI flag metadata, but a strict MCP input contract.
@@ -413,6 +273,61 @@ pub(super) const ACTION_SPECS: &[ActionSpec] = &[
         EvidenceScope,
         exact: {
             allowed: &["branch", "worktree", "kinds", "since", "until", "include_payload", "after_id", "limit"],
+            required: &[]
+        }
+    ),
+    action_spec!(
+        "agent_runs",
+        Read,
+        "List Agent Observatory runs with bounded cursor pagination and filters",
+        Cheap,
+        AgentRuns,
+        exact: {
+            allowed: AGENT_RUNS_ALLOWED,
+            required: &[]
+        }
+    ),
+    action_spec!(
+        "agent_run",
+        Read,
+        "Inspect one Agent Observatory run with actors, worktree evidence, and commit summary",
+        Cheap,
+        AgentRun,
+        exact: {
+            allowed: AGENT_RUN_ALLOWED,
+            required: AGENT_RUN_REQUIRED
+        }
+    ),
+    action_spec!(
+        "agent_run_events",
+        Read,
+        "List bounded timeline events for one Agent Observatory run",
+        Moderate,
+        AgentRunEvents,
+        exact: {
+            allowed: AGENT_RUN_EVENTS_ALLOWED,
+            required: AGENT_RUN_EVENTS_REQUIRED
+        }
+    ),
+    action_spec!(
+        "repository_runs",
+        Read,
+        "List bounded Agent Observatory runs scoped to one repository",
+        Cheap,
+        RepositoryRuns,
+        exact: {
+            allowed: REPOSITORY_RUNS_ALLOWED,
+            required: REPOSITORY_RUNS_REQUIRED
+        }
+    ),
+    action_spec!(
+        "agent_observatory_status",
+        Read,
+        "Inspect Agent Observatory projector, Git observer, stream, OTLP, and web bundle health",
+        Cheap,
+        AgentObservatoryStatus,
+        exact: {
+            allowed: AGENT_OBSERVATORY_STATUS_ALLOWED,
             required: &[]
         }
     ),
