@@ -41,6 +41,7 @@ pub(super) fn routes() -> Router<ApiState> {
             "GET /api/agent-runs/{run_key}/telemetry",
             get(observatory_telemetry),
         )
+        .merge(super::agent_observatory_ops::routes())
 }
 
 #[derive(Debug, Deserialize)]

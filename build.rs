@@ -26,6 +26,9 @@ fn main() {
     } else {
         String::from(
             "const EMBEDDED_WEB_BUNDLE: bool = false;\n\
+             const WEB_SOURCE_REVISION: Option<&str> = None;\n\
+             const WEB_AURORA_REVISION: Option<&str> = None;\n\
+             const WEB_NEXT_VERSION: Option<&str> = None;\n\
              const EMBEDDED_ASSETS: &[EmbeddedAsset] = &[];\n",
         )
     };
@@ -41,10 +44,17 @@ fn generate_from_manifest(web_out_dir: &Path, manifest_path: &Path) -> String {
         .and_then(JsonValue::as_array)
         .expect("cortex-assets.json must contain an `assets` array");
 
+    let source_revision = root.field("source_revision").and_then(JsonValue::as_str);
+    let aurora_revision = root.field("aurora_revision").and_then(JsonValue::as_str);
+    let next_version = root.field("next_version").and_then(JsonValue::as_str);
+
     let canonical_out = fs::canonicalize(web_out_dir).expect("canonicalize web/out");
-    let mut code = String::from(
+    let mut code = format!(
         "const EMBEDDED_WEB_BUNDLE: bool = true;\n\
-         const EMBEDDED_ASSETS: &[EmbeddedAsset] = &[\n",
+         const WEB_SOURCE_REVISION: Option<&str> = {source_revision:?};\n\
+         const WEB_AURORA_REVISION: Option<&str> = {aurora_revision:?};\n\
+         const WEB_NEXT_VERSION: Option<&str> = {next_version:?};\n\
+         const EMBEDDED_ASSETS: &[EmbeddedAsset] = &[\n"
     );
 
     // `find_asset` binary-searches by byte order. The manifest is written with

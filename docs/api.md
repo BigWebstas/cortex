@@ -24,7 +24,7 @@ updated: 2026-09-30
 
 ## Endpoint matrix
 
-102 method/path bindings total. Scope is `read` (mounted via `axum::routing::get`,
+108 method/path bindings total. Scope is `read` (mounted via `axum::routing::get`,
 hits read-side `db_permits`) or `admin`. Database maintenance and integrity
 checks share one process-wide maintenance gate; concurrent attempts receive a
 busy response. Admin mutations are audited before the service call.
@@ -216,7 +216,18 @@ exist only in the short form.
 
 Inventory clients start at `/api/graph/entities`, follow `next_cursor` to exhaustion, then page `/api/graph/relationships` with the returned `snapshot_cursor`. A 409 means the projection changed between pages: discard that bootstrap and restart. After both inventories complete, poll `/api/graph/changes` with `snapshot_cursor`, applying events in sequence and storing each `next_cursor`. A 410 means the retained journal no longer covers the cursor: discard the local copy and bootstrap again. Change upserts reflect the latest committed projection; an object removed before its event is read becomes a tombstone. Responses report projection status, source watermark, completion time, degradation, and truncation. The journal retains at most seven days or 200,000 events, whichever is less; consumers should poll about once per minute and recover from expiry. This is a read-only surface under the same bearer authorization and heavy-read admission as other graph queries. Inventory exposes canonical `(entity_type, canonical_key)` identities, not aliases or raw logs/session content. Host, app, and service-instance names must not be merged by display label; resolve aliases with `/api/graph/entity`. Relationship keys are projection-scoped; apply tombstones and upserts when rebuilding changes endpoint IDs.
 
-**Total: 102 method/path bindings** (current surface registry, including syslog,
+### Agent Observatory status and admin operations (6)
+
+| Method | Path | Scope | Request | Response (top-level) | Status codes | Idempotent | Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| GET | `/api/agent-observatory/status` | read | (none) | `{ enabled, schema_version, projection_version, projector, git_observer, stream, otlp, web, warnings }` | 200, 400, 401, 500 | Y | Read-only snapshot of projector cursor lag, worker health, Git topology, stream clients/outbox bounds, OTLP counters, embedded web/Aurora revisions, and warnings. |
+| POST | `/api/agent-observatory/reconcile` | **admin** | body: `{ "repository_id"?: Id, "all"?: true, "dry_run"?: bool }` (`deny_unknown_fields`, XOR `repository_id` vs `all: true`) | `{ job_id, status: "accepted" }` | 202, 400, 401, **403**, 404, **409**, 500 | **N** | Requires `X-Cortex-Admin-Token`. Single-flight Git repository reconcile job; audit-logged with `caller_ip`. |
+| POST | `/api/agent-observatory/backfill` | **admin** | body: `{ "source": "...", "from_id"?: Id, "until_id"?: Id, "dry_run"?: bool }` (`deny_unknown_fields`, `from_id <= until_id`) | `{ job_id, status: "accepted" }` | 202, 400, 401, **403**, **409**, 500 | **N** | Requires `X-Cortex-Admin-Token`. Single-flight bounded source replay job; audit-logged with `caller_ip`. |
+| GET | `/api/agent-observatory/backfill/{job_id}` | **admin** | path: `job_id` (decimal Id) | `BackfillJob { job_id, source, from_id, until_id, status, processed, total, created_at, started_at, finished_at, error, restart_of_job_id }` | 200, 400, 401, **403**, 404, 500 | Y | Polls durable backfill job state and progress. |
+| DELETE | `/api/agent-observatory/backfill/{job_id}` | **admin** | path: `job_id` (decimal Id) | `BackfillJob` (`status: "cancel_requested"` or `"cancelled"`) | 202, 400, 401, **403**, 404, **409**, 500 | **N** | Requests cooperative cancellation on an active backfill job. |
+| POST | `/api/agent-observatory/backfill/{job_id}/restart` | **admin** | path: `job_id` (decimal Id) | `{ job_id, status: "accepted" }` | 202, 400, 401, **403**, 404, **409**, 500 | **N** | Starts a new bounded backfill job with `restart_of_job_id` lineage from a failed or cancelled job. |
+
+**Total: 108 method/path bindings** (current surface registry, including syslog,
 surface-parity, AI, graph, compose, notification, error-ack, and DB routes;
 includes the 3 hook routes above, added alongside the `ai_hook_events`
 subsystem).

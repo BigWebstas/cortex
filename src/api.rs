@@ -54,6 +54,7 @@ use crate::mcp::{AuthPolicy, build_auth_layer};
 use crate::surfaces::{get, post};
 
 mod agent_observatory;
+mod agent_observatory_ops;
 mod credential_generation;
 mod investigation;
 
@@ -190,6 +191,8 @@ pub struct ApiState {
     pub cursor_keys: crate::stream::CursorKeys,
     pub stream_client_permits: Arc<Semaphore>,
     observatory_stream: crate::agent_observatory::stream::StreamHub,
+    observatory_config: crate::config::AgentObservatoryConfig,
+    pub(crate) observatory_ops: crate::agent_observatory::ops::ObservatoryOps,
     pub integration_profile: Arc<serde_json::Value>,
 }
 
@@ -241,6 +244,8 @@ impl ApiState {
             observatory_stream: crate::agent_observatory::stream::StreamHub::new(
                 &Default::default(),
             ),
+            observatory_config: crate::config::AgentObservatoryConfig::default(),
+            observatory_ops: crate::agent_observatory::ops::ObservatoryOps::new(),
             integration_profile: Arc::new(integration_profile),
         })
     }
@@ -256,7 +261,18 @@ impl ApiState {
         self
     }
 
+    /// Applies the configured Agent Observatory settings and stream limits.
+    pub fn with_agent_observatory(
+        mut self,
+        config: &crate::config::AgentObservatoryConfig,
+    ) -> Self {
+        self.observatory_stream = crate::agent_observatory::stream::StreamHub::new(&config.stream);
+        self.observatory_config = config.clone();
+        self
+    }
+
     /// Applies the configured Agent Observatory stream limits.
+    #[cfg(test)]
     pub fn with_observatory_stream(
         mut self,
         config: &crate::config::AgentObservatoryStreamConfig,

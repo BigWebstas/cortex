@@ -24,6 +24,26 @@ struct EmbeddedAsset {
 
 include!(concat!(env!("OUT_DIR"), "/web_assets.rs"));
 
+/// Build-time metadata for the embedded Next.js/Aurora bundle.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+pub struct WebBundleMetadata {
+    pub embedded: bool,
+    pub source_revision: Option<&'static str>,
+    pub aurora_revision: Option<&'static str>,
+    pub next_version: Option<&'static str>,
+    pub asset_count: usize,
+}
+
+pub fn bundle_metadata() -> WebBundleMetadata {
+    WebBundleMetadata {
+        embedded: EMBEDDED_WEB_BUNDLE,
+        source_revision: WEB_SOURCE_REVISION,
+        aurora_revision: WEB_AURORA_REVISION,
+        next_version: WEB_NEXT_VERSION,
+        asset_count: EMBEDDED_ASSETS.len(),
+    }
+}
+
 // Cytoscape positions its canvas layers with element style properties. CSP
 // treats those properties as inline styles, so the workspace permits inline
 // style rules while script execution never receives unsafe-inline or unsafe-eval.

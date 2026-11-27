@@ -15,9 +15,9 @@ use super::*;
 #[test]
 fn documented_rest_route_count_matches_router_registrations() {
     let binding_count = crate::surfaces::api_bindings().count();
-    assert_eq!(binding_count, 102, "update the documented API denominator");
-    assert!(include_str!("../docs/api.md").contains("102 method/path bindings total"));
-    assert!(include_str!("../docs/architecture.md").contains("(102 method/path bindings)"));
+    assert_eq!(binding_count, 108, "update the documented API denominator");
+    assert!(include_str!("../docs/api.md").contains("108 method/path bindings total"));
+    assert!(include_str!("../docs/architecture.md").contains("(108 method/path bindings)"));
 }
 
 /// Build the router for a test, layering a `MockConnectInfo` so handlers
@@ -137,11 +137,13 @@ async fn every_contract_api_method_path_is_actually_mounted() {
         let path = binding
             .path
             .replace("{id}", "1")
+            .replace("{job_id}", "1")
             .replace("{repository_id}", "1")
             .replace("{run_key}", "contract-probe");
         let method = match binding.method {
             HttpMethod::Get => axum::http::Method::GET,
             HttpMethod::Post => axum::http::Method::POST,
+            HttpMethod::Delete => axum::http::Method::DELETE,
         };
         let response = app
             .oneshot(

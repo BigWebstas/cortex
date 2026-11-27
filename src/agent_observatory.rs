@@ -6,6 +6,7 @@ pub mod classifier;
 pub mod git_attribution;
 pub mod identity;
 pub mod lifecycle;
+pub mod ops;
 pub mod projector;
 pub mod stream;
 

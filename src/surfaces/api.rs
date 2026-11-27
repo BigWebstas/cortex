@@ -31,6 +31,9 @@ pub fn api_bindings() -> impl Iterator<Item = ApiBinding> {
                         | "/api/db/checkpoint"
                         | "/api/db/vacuum"
                         | "/api/db/backup"
+                        | "/api/agent-observatory/reconcile"
+                        | "/api/agent-observatory/backfill"
+                        | "/api/agent-observatory/backfill/{job_id}/restart"
                 ) {
                     HttpMethod::Post
                 } else {
@@ -41,7 +44,13 @@ pub fn api_bindings() -> impl Iterator<Item = ApiBinding> {
                     "/api/errors/ack" | "/api/errors/unack" | "/api/file-tails" => {
                         MutationClass::Reversible
                     }
-                    "/api/notifications/test" | "/api/db/checkpoint" => MutationClass::Operational,
+                    "/api/notifications/test"
+                    | "/api/db/checkpoint"
+                    | "/api/agent-observatory/reconcile"
+                    | "/api/agent-observatory/backfill"
+                    | "/api/agent-observatory/backfill/{job_id}/restart" => {
+                        MutationClass::Operational
+                    }
                     "/api/sessions/prune-checkpoints" | "/api/db/vacuum" => {
                         MutationClass::Destructive
                     }
@@ -49,12 +58,21 @@ pub fn api_bindings() -> impl Iterator<Item = ApiBinding> {
                     _ => MutationClass::None,
                 },
             };
-            let second = (spec.spelling == "/api/artifact-evidence").then_some(ApiBinding {
-                path: spec.spelling,
-                method: HttpMethod::Post,
-                access: SurfaceAccess::Admin,
-                mutation: MutationClass::AppendOnly,
-            });
+            let second = match spec.spelling {
+                "/api/artifact-evidence" => Some(ApiBinding {
+                    path: spec.spelling,
+                    method: HttpMethod::Post,
+                    access: SurfaceAccess::Admin,
+                    mutation: MutationClass::AppendOnly,
+                }),
+                "/api/agent-observatory/backfill/{job_id}" => Some(ApiBinding {
+                    path: spec.spelling,
+                    method: HttpMethod::Delete,
+                    access: SurfaceAccess::Admin,
+                    mutation: MutationClass::Operational,
+                }),
+                _ => None,
+            };
             std::iter::once(default).chain(second)
         })
 }
@@ -150,6 +168,31 @@ pub(super) const API_SURFACE_SPECS: &[SurfaceSpec] = &[
         Sessions,
         RetainedProtocolCompatibility,
         Read
+    ),
+    api!("/api/agent-observatory/status", Sessions, Canonical, Read),
+    api!(
+        "/api/agent-observatory/reconcile",
+        Sessions,
+        Canonical,
+        Admin
+    ),
+    api!(
+        "/api/agent-observatory/backfill",
+        Sessions,
+        Canonical,
+        Admin
+    ),
+    api!(
+        "/api/agent-observatory/backfill/{job_id}",
+        Sessions,
+        Canonical,
+        Admin
+    ),
+    api!(
+        "/api/agent-observatory/backfill/{job_id}/restart",
+        Sessions,
+        Canonical,
+        Admin
     ),
     api!("/api/streams/logs", Search, Canonical, Read),
     api!("/api/streams/sessions", Sessions, Canonical, Read),

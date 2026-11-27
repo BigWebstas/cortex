@@ -1,0 +1,139 @@
+//! Agent Observatory status service assembly.
+
+use serde::Serialize;
+
+use super::{CortexService, ServiceResult};
+use crate::agent_observatory::stream::StreamHubStatus;
+use crate::agent_observatory::{
+    AGENT_OBSERVATORY_PROJECTION_VERSION, AGENT_OBSERVATORY_SCHEMA_VERSION,
+};
+use crate::config::AgentObservatoryConfig;
+use crate::db::agent_observatory_status::{
+    OtlpSignalSnapshot, ProjectionCursorSnapshot, WorkerHealthSnapshot, read_observatory_db_status,
+};
+use crate::web_app::{self, WebBundleMetadata};
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ProjectorStatusSection {
+    pub running: bool,
+    pub poll_ms: u64,
+    pub page_rows: usize,
+    pub page_bytes: usize,
+    pub health: Option<WorkerHealthSnapshot>,
+    pub cursors: Vec<ProjectionCursorSnapshot>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct GitObserverStatusSection {
+    pub enabled: bool,
+    pub roots_configured: usize,
+    pub max_repositories: usize,
+    pub reconcile_interval_secs: u64,
+    pub repositories: u64,
+    pub active_worktrees: u64,
+    pub removed_worktrees: u64,
+    pub health: Option<WorkerHealthSnapshot>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct StreamStatusSection {
+    pub active_clients: usize,
+    pub max_clients: usize,
+    pub client_queue: usize,
+    pub replay_limit: usize,
+    pub outbox_retention_secs: u64,
+    pub max_event_bytes: usize,
+    pub outbox_oldest_id: Option<String>,
+    pub outbox_latest_id: Option<String>,
+    pub outbox_count: u64,
+}
+
+/// Exact OpenAPI `Status` payload (`additionalProperties: false`).
+#[derive(Debug, Clone, Serialize)]
+pub struct ObservatoryStatusResponse {
+    pub enabled: bool,
+    pub schema_version: i64,
+    pub projection_version: u32,
+    pub projector: ProjectorStatusSection,
+    pub git_observer: GitObserverStatusSection,
+    pub stream: StreamStatusSection,
+    pub otlp: OtlpSignalSnapshot,
+    pub web: WebBundleMetadata,
+    pub warnings: Vec<String>,
+}
+
+impl CortexService {
+    pub async fn observatory_status(
+        &self,
+        config: &AgentObservatoryConfig,
+        stream: StreamHubStatus,
+    ) -> ServiceResult<ObservatoryStatusResponse> {
+        let db = self
+            .run_db("observatory.status", read_observatory_db_status)
+            .await?;
+        let web = web_app::bundle_metadata();
+
+        let mut warnings = Vec::new();
+        if !config.enabled {
+            warnings.push("agent_observatory_disabled".to_string());
+        }
+        if db.schema_version < AGENT_OBSERVATORY_SCHEMA_VERSION {
+            warnings.push("schema_version_behind_target".to_string());
+        }
+        if db
+            .projector_health
+            .as_ref()
+            .is_some_and(|health| health.status != "ok" && health.status != "healthy")
+        {
+            warnings.push("projector_unhealthy".to_string());
+        }
+        if db
+            .git_health
+            .as_ref()
+            .is_some_and(|health| health.status != "ok" && health.status != "healthy")
+        {
+            warnings.push("git_observer_unhealthy".to_string());
+        }
+        if !web.embedded {
+            warnings.push("web_bundle_not_embedded".to_string());
+        }
+
+        Ok(ObservatoryStatusResponse {
+            enabled: config.enabled,
+            schema_version: db.schema_version,
+            projection_version: AGENT_OBSERVATORY_PROJECTION_VERSION,
+            projector: ProjectorStatusSection {
+                running: config.enabled,
+                poll_ms: config.projector_poll_ms,
+                page_rows: config.projector_page_rows,
+                page_bytes: config.projector_page_bytes,
+                health: db.projector_health,
+                cursors: db.cursors,
+            },
+            git_observer: GitObserverStatusSection {
+                enabled: config.enabled && config.git.enabled,
+                roots_configured: config.git.roots.len(),
+                max_repositories: config.git.max_repositories,
+                reconcile_interval_secs: config.git.reconcile_interval_secs,
+                repositories: db.git_topology.repositories,
+                active_worktrees: db.git_topology.active_worktrees,
+                removed_worktrees: db.git_topology.removed_worktrees,
+                health: db.git_health,
+            },
+            stream: StreamStatusSection {
+                active_clients: stream.active_clients,
+                max_clients: stream.max_clients,
+                client_queue: stream.client_queue,
+                replay_limit: stream.replay_limit,
+                outbox_retention_secs: stream.outbox_retention_secs,
+                max_event_bytes: stream.max_event_bytes,
+                outbox_oldest_id: db.outbox.oldest_id,
+                outbox_latest_id: db.outbox.latest_id,
+                outbox_count: db.outbox.count,
+            },
+            otlp: db.otlp,
+            web,
+            warnings,
+        })
+    }
+}

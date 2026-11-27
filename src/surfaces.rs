@@ -19,6 +19,7 @@ pub enum SurfaceKind {
 pub enum HttpMethod {
     Get,
     Post,
+    Delete,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -422,6 +423,8 @@ pub use api::{ApiBinding, api_bindings};
 
 mod contract;
 pub use contract::*;
+mod router;
+pub use router::*;
 mod catalog;
 pub use catalog::*;
 

@@ -61,11 +61,23 @@ struct Settings {
     lag_timeout: Duration,
 }
 
+/// Point-in-time snapshot of stream limits and active connections.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+pub struct StreamHubStatus {
+    pub active_clients: usize,
+    pub max_clients: usize,
+    pub client_queue: usize,
+    pub replay_limit: usize,
+    pub outbox_retention_secs: u64,
+    pub max_event_bytes: usize,
+}
+
 /// Shared limits and client slots for the observatory stream.
 #[derive(Debug, Clone)]
 pub struct StreamHub {
     settings: Settings,
     clients: Arc<Semaphore>,
+    max_clients: usize,
     keepalive: Duration,
 }
 
@@ -81,7 +93,21 @@ impl StreamHub {
                 lag_timeout: LAG_TIMEOUT,
             },
             clients: Arc::new(Semaphore::new(config.max_clients)),
+            max_clients: config.max_clients,
             keepalive: Duration::from_secs(config.keepalive_secs),
+        }
+    }
+
+    pub fn status(&self) -> StreamHubStatus {
+        StreamHubStatus {
+            active_clients: self
+                .max_clients
+                .saturating_sub(self.clients.available_permits()),
+            max_clients: self.max_clients,
+            client_queue: self.settings.client_queue,
+            replay_limit: self.settings.replay_limit,
+            outbox_retention_secs: self.settings.retention.as_secs(),
+            max_event_bytes: self.settings.max_event_bytes,
         }
     }
 

@@ -3,6 +3,7 @@
 mod agent_observatory_models_tests;
 
 pub mod agent_observatory;
+pub mod agent_observatory_status;
 mod analytics;
 mod artifact_evidence;
 pub mod entity_resolution;
