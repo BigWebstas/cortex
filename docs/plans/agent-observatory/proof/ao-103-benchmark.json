@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "profile": "full_scale_1m",
+  "hardware": {
+    "os": "linux",
+    "arch": "x86_64",
+    "logical_cpus": 12
+  },
+  "dataset": {
+    "logs": 1000000,
+    "runs": 10000,
+    "events": 100000,
+    "spans": 10000,
+    "metrics": 10000
+  },
+  "budgets_ms": {
+    "run_list_p95_ms": 150.0,
+    "event_page_p95_ms": 200.0
+  },
+  "measurements": {
+    "seed_ms": 162917,
+    "run_list": {
+      "iterations": 30,
+      "p50_ms": 1.593547,
+      "p95_ms": 1.888131,
+      "p99_ms": 2.3828780000000003,
+      "max_ms": 2.3828780000000003
+    },
+    "event_page": {
+      "iterations": 30,
+      "p50_ms": 3.482663,
+      "p95_ms": 3.702723,
+      "p99_ms": 3.755462,
+      "max_ms": 3.755462
+    }
+  },
+  "explain_query_plans": {
+    "agent_run_events_page": [
+      "SEARCH agent_run_events USING INDEX idx_agent_run_events_run_order (run_id=?)"
+    ],
+    "agent_runs_by_status": [
+      "SEARCH agent_runs USING INDEX idx_agent_runs_status_activity (status=?)"
+    ],
+    "agent_runs_list": [
+      "SCAN agent_runs USING INDEX idx_agent_runs_activity"
+    ],
+    "otel_metrics_by_run": [
+      "SEARCH otel_metric_points USING INDEX idx_otel_metric_points_run_time (run_id=?)"
+    ],
+    "otel_spans_by_run": [
+      "SEARCH otel_spans USING INDEX idx_otel_spans_run_time (run_id=?)"
+    ]
+  }
+}
