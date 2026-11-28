@@ -88,6 +88,8 @@ pub struct RuntimeObservability {
     /// loops are actually running instead of inferring from log archaeology
     /// (full-review AM5).
     maintenance_task_ticks: Mutex<std::collections::BTreeMap<&'static str, String>>,
+    /// Bounded, low-cardinality Agent Observatory internal telemetry (AO-101).
+    pub observatory: crate::agent_observatory::telemetry::ObservatoryTelemetry,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -139,6 +141,7 @@ pub struct RuntimeObservabilitySnapshot {
     pub last_remote_docker_event_stream_error: Option<String>,
     /// Background task name → last tick timestamp (RFC3339).
     pub maintenance_task_ticks: std::collections::BTreeMap<&'static str, String>,
+    pub observatory: crate::agent_observatory::telemetry::ObservatoryTelemetrySnapshot,
 }
 
 impl RuntimeObservability {
@@ -476,6 +479,7 @@ impl RuntimeObservability {
                 .lock()
                 .expect("maintenance_task_ticks mutex poisoned")
                 .clone(),
+            observatory: self.observatory.snapshot(crate::web_app::bundle_metadata()),
         }
     }
 

@@ -9,6 +9,7 @@ pub mod lifecycle;
 pub mod ops;
 pub mod projector;
 pub mod stream;
+pub mod telemetry;
 
 /// Schema version reached after all planned Agent Observatory migrations.
 ///
