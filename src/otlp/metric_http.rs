@@ -216,7 +216,7 @@ pub(super) async fn metrics_handler(
         .storage_state
         .lock()
         .as_ref()
-        .is_some_and(|state| state.write_blocked)
+        .is_some_and(StorageBudgetState::detail_writes_blocked)
     {
         let blocked = normalized.len();
         state.counters.metrics_backpressure.fetch_add(

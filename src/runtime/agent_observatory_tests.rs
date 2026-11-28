@@ -108,7 +108,13 @@ fn workers_stay_dormant_when_agent_observatory_is_disabled() {
         .unwrap();
     runtime.block_on(async {
         assert!(
-            spawn_projector(CancellationToken::new(), Arc::clone(&pool), config.clone()).is_none()
+            spawn_projector(
+                CancellationToken::new(),
+                Arc::clone(&pool),
+                config.clone(),
+                Arc::new(parking_lot::Mutex::new(None)),
+            )
+            .is_none()
         );
         assert!(spawn_git_reconcile(CancellationToken::new(), pool, config).is_none());
     });
@@ -143,7 +149,13 @@ fn enabled_projector_advances_durable_log_cursor_and_shuts_down() {
         .build()
         .unwrap();
     runtime.block_on(async {
-        let handle = spawn_projector(token.clone(), Arc::clone(&pool), config).unwrap();
+        let handle = spawn_projector(
+            token.clone(),
+            Arc::clone(&pool),
+            config,
+            Arc::new(parking_lot::Mutex::new(None)),
+        )
+        .unwrap();
         tokio::time::timeout(Duration::from_secs(30), async {
             loop {
                 if projection_cursor(&pool, "logs").unwrap() == "1" {
@@ -313,7 +325,13 @@ fn projector_wakes_on_committed_log_ingest_before_fallback_poll() {
         .build()
         .unwrap();
     runtime.block_on(async {
-        let handle = spawn_projector(token.clone(), Arc::clone(&pool), config).unwrap();
+        let handle = spawn_projector(
+            token.clone(),
+            Arc::clone(&pool),
+            config,
+            Arc::new(parking_lot::Mutex::new(None)),
+        )
+        .unwrap();
         tokio::time::timeout(Duration::from_secs(30), async {
             loop {
                 if projection_health(&pool, "projector").unwrap().is_some() {
@@ -455,7 +473,13 @@ fn projector_failure_is_queryable_retries_without_advancing_and_stops_after_canc
         .build()
         .unwrap();
     runtime.block_on(async {
-        let handle = spawn_projector(token.clone(), Arc::clone(&pool), config).unwrap();
+        let handle = spawn_projector(
+            token.clone(),
+            Arc::clone(&pool),
+            config,
+            Arc::new(parking_lot::Mutex::new(None)),
+        )
+        .unwrap();
         tokio::time::timeout(Duration::from_secs(30), async {
             loop {
                 let health = projection_health(&pool, "projector")

@@ -135,15 +135,21 @@ pub(super) async fn traces_handler(
         .storage_state
         .lock()
         .as_ref()
-        .is_some_and(|state| state.write_blocked)
+        .is_some_and(StorageBudgetState::detail_writes_blocked)
     {
-        rejected += normalized.len();
-        if !normalized.is_empty() {
+        let blocked = normalized.len();
+        rejected += blocked;
+        if blocked > 0 {
+            state.counters.traces_backpressure.fetch_add(
+                u64::try_from(blocked).unwrap_or(u64::MAX),
+                std::sync::atomic::Ordering::Relaxed,
+            );
             messages.push("trace storage temporarily blocked by configured storage budget");
         }
         tracing::warn!(
             source_ip = %peer,
             rejected,
+            blocked,
             "OTLP trace persistence blocked by storage budget"
         );
         return trace_success_response(rejected, &messages);

@@ -3,6 +3,7 @@
 mod agent_observatory_models_tests;
 
 pub mod agent_observatory;
+pub mod agent_observatory_budget;
 pub mod agent_observatory_retention;
 pub mod agent_observatory_status;
 mod analytics;
@@ -46,6 +47,10 @@ mod skill_incident_evidence;
 mod skill_incidents;
 pub(crate) mod stream_health;
 
+pub use agent_observatory_budget::{
+    ObservatoryStorageEstimate, estimate_observatory_storage, evaluate_storage_budget_state,
+    observatory_detail_budget_bytes,
+};
 pub use agent_observatory_retention::{ObservatoryRetentionOptions, purge_agent_observatory};
 pub(crate) use analytics::PATTERN_SCAN_LIMIT_MAX;
 pub use analytics::{
@@ -117,7 +122,6 @@ pub use mcp_incident_evidence::{
 pub use mcp_incidents::{
     AiMcpIncidentParams, McpIncident, McpSignalCounts, search_ai_mcp_incidents,
 };
-pub use models::StorageBudgetState;
 pub use models::{
     AbuseIncident, AiAbuseMatch, AiAbuseParams, AiAbuseResult, AiCorrelateParams, AiIncidentParams,
     AiInvestigateParams, AiProjectContext, AiProjectContextParams, AiProjectInventoryEntry,
@@ -132,6 +136,7 @@ pub use models::{
     SessionGraphInputs, SeverityCount, SimilarIncidentsParams, SimilarIncidentsResult,
     TopicGraphInputs,
 };
+pub use models::{StorageBudgetState, StorageEnforcementOutcome};
 #[cfg(test)]
 pub use pool::KNOWN_SCHEMA_VERSION;
 pub use pool::{

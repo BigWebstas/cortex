@@ -233,6 +233,7 @@ async fn rejects_malformed_idempotency_keys_before_storage_work() {
         let storage_state = crate::db::StorageBudgetState {
             metrics: crate::db::get_storage_metrics(&metrics_pool, &storage_config).unwrap(),
             write_blocked: true,
+            observatory_detail_blocked: false,
         };
         let (app, _app_dir) = test_app_with_storage(Some("secret"), storage_state);
 
@@ -276,6 +277,7 @@ async fn storage_block_returns_retryable_service_unavailable() {
     let storage_state = crate::db::StorageBudgetState {
         metrics: crate::db::get_storage_metrics(&metrics_pool, &storage_config).unwrap(),
         write_blocked: true,
+        observatory_detail_blocked: false,
     };
     let (app, _app_dir) = test_app_with_storage(Some("secret"), storage_state);
     let body = serde_json::to_string(&serde_json::json!({"records": [sample_record()]})).unwrap();

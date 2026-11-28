@@ -125,6 +125,8 @@ pub struct DbMaintenanceStatus {
     pub journal_mode: String,
     pub integrity_ok: Option<bool>,
     pub integrity_messages: Vec<String>,
+    #[serde(default)]
+    pub observatory_storage: Option<crate::db::ObservatoryStorageEstimate>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

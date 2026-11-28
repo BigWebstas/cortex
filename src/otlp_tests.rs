@@ -482,6 +482,7 @@ async fn metric_storage_budget_block_is_retryable() {
     *test.storage_state.lock() = Some(StorageBudgetState {
         metrics,
         write_blocked: true,
+        observatory_detail_blocked: true,
     });
     let response = call_metrics(
         &test.state,
@@ -614,6 +615,7 @@ async fn storage_budget_block_is_otlp_partial_success_not_server_failure() {
     *test.storage_state.lock() = Some(StorageBudgetState {
         metrics,
         write_blocked: true,
+        observatory_detail_blocked: true,
     });
     let response = call_traces(
         &test.state,

@@ -36,7 +36,7 @@ use crate::otlp::{self, OtlpCounters, OtlpState};
 use crate::receiver::enrichment::EnrichmentConfig;
 use crate::{docker_ingest, receiver};
 
-mod agent_observatory;
+pub(crate) mod agent_observatory;
 mod graph_refresh;
 mod inventory_refresh;
 mod mcp_state;
@@ -351,16 +351,16 @@ impl RuntimeCore {
             && (config.storage.max_db_size_mb > 0 || config.storage.min_free_disk_mb > 0)
         {
             let initial_outcome = db::enforce_storage_budget(&pool, &config.storage)?;
-            *storage_state.lock() = Some(StorageBudgetState {
-                metrics: initial_outcome.metrics.clone(),
-                write_blocked: initial_outcome.write_blocked,
-            });
+            let initial_state =
+                mcp_state::build_storage_budget_state(&pool, &config.storage, &initial_outcome);
+            *storage_state.lock() = Some(initial_state.clone());
             tracing::info!(
                 deleted_rows = initial_outcome.deleted_rows,
                 logical_db_size_bytes = initial_outcome.metrics.logical_db_size_bytes,
                 physical_db_size_bytes = initial_outcome.metrics.physical_db_size_bytes,
                 free_disk_bytes = ?initial_outcome.metrics.free_disk_bytes,
                 write_blocked = initial_outcome.write_blocked,
+                observatory_detail_blocked = initial_state.observatory_detail_blocked,
                 "Initial storage budget check completed"
             );
         }
@@ -750,16 +750,8 @@ impl RuntimeCore {
         let timeline_rollup = self.spawn_timeline_rollup_task(token.clone());
         let optimize = self.spawn_optimize_task(token.clone());
         let file_tail = self.spawn_file_tail_task(token.clone());
-        let agent_observatory_projector = agent_observatory::spawn_projector(
-            token.clone(),
-            Arc::clone(&self.pool),
-            self.config.agent_observatory.clone(),
-        );
-        let agent_observatory_git = agent_observatory::spawn_git_reconcile(
-            token.clone(),
-            Arc::clone(&self.pool),
-            self.config.agent_observatory.clone(),
-        );
+        let (agent_observatory_projector, agent_observatory_git) =
+            self.spawn_observatory_workers(&token);
         MaintenanceHandles {
             token,
             purge,
@@ -1429,20 +1421,19 @@ impl RuntimeCore {
                             "Periodic SQLite maintenance skipped (non-fatal)"
                         );
                     }
-                    Ok::<_, anyhow::Error>(outcome)
+                    let next_state =
+                        mcp_state::build_storage_budget_state(&pool, &storage, &outcome);
+                    Ok::<_, anyhow::Error>((outcome, next_state))
                 })
                 .await
                 .map_err(|e| anyhow::anyhow!("spawn_blocking error: {e}"))
                 .and_then(|r| r)
                 {
-                    Ok(outcome) => {
+                    Ok((outcome, next_state)) => {
                         let previous_blocked = {
                             let mut state = shared_storage_state.lock();
                             let previous_blocked = state.as_ref().map(|s| s.write_blocked);
-                            *state = Some(StorageBudgetState {
-                                metrics: outcome.metrics.clone(),
-                                write_blocked: outcome.write_blocked,
-                            });
+                            *state = Some(next_state);
                             previous_blocked
                         };
 

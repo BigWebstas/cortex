@@ -501,6 +501,20 @@ pub struct StorageEnforcementOutcome {
 pub struct StorageBudgetState {
     pub metrics: StorageMetrics,
     pub write_blocked: bool,
+    /// True when Agent Observatory detail storage (OTLP spans/metrics,
+    /// projected run events, repository observations, stream outbox) has
+    /// reached its configured budget. Canonical log ingest continues while
+    /// `write_blocked` remains `false`.
+    pub observatory_detail_blocked: bool,
+}
+
+impl StorageBudgetState {
+    /// True when observatory detail writers (OTLP spans/metrics and projector
+    /// detail projection) must stop writing and hold cursors until budget
+    /// recovers.
+    pub fn detail_writes_blocked(&self) -> bool {
+        self.write_blocked || self.observatory_detail_blocked
+    }
 }
 
 /// A parsed and stored log entry

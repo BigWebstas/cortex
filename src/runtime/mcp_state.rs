@@ -1,13 +1,41 @@
 //! MCP state and shared Agent Observatory stream hub accessors on [`RuntimeCore`].
 
 use std::sync::Arc;
+use tokio::task::JoinHandle;
+use tokio_util::sync::CancellationToken;
 
 use crate::agent_observatory::stream::StreamHub;
-use crate::config::AgentObservatoryConfig;
-use crate::db::{self, DbPool, ObservatoryRetentionOptions};
+use crate::config::{AgentObservatoryConfig, StorageConfig};
+use crate::db::{
+    self, DbPool, ObservatoryRetentionOptions, StorageBudgetState, StorageEnforcementOutcome,
+};
 use crate::mcp;
 
-use super::RuntimeCore;
+use super::{RuntimeCore, agent_observatory};
+
+/// Build [`StorageBudgetState`] including Agent Observatory detail-budget
+/// classification. Falls back to `outcome.write_blocked` if estimating
+/// observatory tables fails so canonical storage enforcement is never aborted.
+pub(super) fn build_storage_budget_state(
+    pool: &DbPool,
+    storage: &StorageConfig,
+    outcome: &StorageEnforcementOutcome,
+) -> StorageBudgetState {
+    match db::evaluate_storage_budget_state(pool, storage, outcome, None) {
+        Ok(state) => state,
+        Err(error) => {
+            tracing::warn!(
+                error = %error,
+                "Agent Observatory detail storage estimate failed; falling back to global write_blocked"
+            );
+            StorageBudgetState {
+                metrics: outcome.metrics.clone(),
+                write_blocked: outcome.write_blocked,
+                observatory_detail_blocked: outcome.write_blocked,
+            }
+        }
+    }
+}
 
 /// Run one bounded Agent Observatory retention purge tick inside the hourly
 /// maintenance pass. Failures are logged and never abort canonical log retention.
@@ -54,6 +82,25 @@ pub(super) fn run_observatory_retention_tick(
 }
 
 impl RuntimeCore {
+    /// Spawn the bounded Agent Observatory projector and Git reconcile workers.
+    pub(super) fn spawn_observatory_workers(
+        &self,
+        token: &CancellationToken,
+    ) -> (Option<JoinHandle<()>>, Option<JoinHandle<()>>) {
+        let projector = agent_observatory::spawn_projector(
+            token.clone(),
+            Arc::clone(&self.pool),
+            self.config.agent_observatory.clone(),
+            Arc::clone(&self.storage_state),
+        );
+        let git = agent_observatory::spawn_git_reconcile(
+            token.clone(),
+            Arc::clone(&self.pool),
+            self.config.agent_observatory.clone(),
+        );
+        (projector, git)
+    }
+
     /// Shared Agent Observatory SSE stream hub used by both HTTP streaming and
     /// MCP/REST status reporting.
     pub fn observatory_stream(&self) -> StreamHub {

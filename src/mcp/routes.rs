@@ -219,6 +219,10 @@ async fn health_full(State(state): State<AppState>, headers: HeaderMap) -> impl 
     let started = Instant::now();
     let logs_received = state.otlp_counters.logs_received.load(Ordering::Relaxed);
     let decode_errors = state.otlp_counters.decode_errors.load(Ordering::Relaxed);
+    let traces_backpressure = state
+        .otlp_counters
+        .traces_backpressure
+        .load(Ordering::Relaxed);
     let metrics_accepted = state.otlp_counters.metrics_accepted.load(Ordering::Relaxed);
     let metrics_duplicates = state
         .otlp_counters
@@ -252,6 +256,7 @@ async fn health_full(State(state): State<AppState>, headers: HeaderMap) -> impl 
                 "status": "ok",
                 "otlp_logs_received": logs_received,
                 "otlp_decode_errors": decode_errors,
+                "otlp_traces_backpressure": traces_backpressure,
                 "otlp_metrics_accepted": metrics_accepted,
                 "otlp_metrics_duplicates": metrics_duplicates,
                 "otlp_metrics_rejected": metrics_rejected,
@@ -275,6 +280,7 @@ async fn health_full(State(state): State<AppState>, headers: HeaderMap) -> impl 
                     "status": "error",
                     "otlp_logs_received": logs_received,
                     "otlp_decode_errors": decode_errors,
+                    "otlp_traces_backpressure": traces_backpressure,
                     "otlp_metrics_accepted": metrics_accepted,
                     "otlp_metrics_duplicates": metrics_duplicates,
                     "otlp_metrics_rejected": metrics_rejected,

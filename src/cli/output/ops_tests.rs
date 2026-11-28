@@ -72,6 +72,7 @@ fn human_db_maintenance_outputs_accept_representative_payloads() {
             journal_mode: "wal".to_string(),
             integrity_ok: Some(false),
             integrity_messages: vec!["row missing".to_string()],
+            observatory_storage: None,
         },
         Some(&coordination),
         false,

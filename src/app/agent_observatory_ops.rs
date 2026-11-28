@@ -8,6 +8,9 @@ use crate::agent_observatory::{
     AGENT_OBSERVATORY_PROJECTION_VERSION, AGENT_OBSERVATORY_SCHEMA_VERSION,
 };
 use crate::config::AgentObservatoryConfig;
+use crate::db::agent_observatory_budget::{
+    ObservatoryStorageEstimate, estimate_observatory_storage, observatory_detail_budget_bytes,
+};
 use crate::db::agent_observatory_status::{
     OtlpSignalSnapshot, ProjectionCursorSnapshot, WorkerHealthSnapshot, read_observatory_db_status,
 };
@@ -42,6 +45,8 @@ pub struct ProjectorStatusSection {
     pub page_bytes: usize,
     pub health: Option<WorkerHealthSnapshot>,
     pub cursors: Vec<ProjectionCursorSnapshot>,
+    #[serde(default)]
+    pub storage_estimate: Option<ObservatoryStorageEstimate>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -89,8 +94,13 @@ impl CortexService {
         config: &AgentObservatoryConfig,
         stream: StreamHubStatus,
     ) -> ServiceResult<ObservatoryStatusResponse> {
-        let db = self
-            .run_db("observatory.status", read_observatory_db_status)
+        let detail_budget = observatory_detail_budget_bytes(&self.storage);
+        let (db, storage_estimate) = self
+            .run_db("observatory.status", move |pool| {
+                let db = read_observatory_db_status(pool)?;
+                let estimate = estimate_observatory_storage(pool, detail_budget)?;
+                Ok((db, estimate))
+            })
             .await?;
         let web = WebBundleStatus::from(web_app::bundle_metadata());
 
@@ -107,6 +117,14 @@ impl CortexService {
             .is_some_and(|health| health.status != "ok" && health.status != "healthy")
         {
             warnings.push("projector_unhealthy".to_string());
+        }
+        if storage_estimate.detail_blocked
+            || db
+                .projector_health
+                .as_ref()
+                .is_some_and(|health| health.detail.contains("storage_budget_blocked=true"))
+        {
+            warnings.push("observatory_detail_storage_blocked".to_string());
         }
         if db
             .git_health
@@ -130,6 +148,7 @@ impl CortexService {
                 page_bytes: config.projector_page_bytes,
                 health: db.projector_health,
                 cursors: db.cursors,
+                storage_estimate: Some(storage_estimate),
             },
             git_observer: GitObserverStatusSection {
                 enabled: config.enabled && config.git.enabled,

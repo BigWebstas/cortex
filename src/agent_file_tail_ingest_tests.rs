@@ -253,6 +253,7 @@ fn persistence_is_idempotent_and_obeys_storage_admission() {
     let storage = parking_lot::Mutex::new(Some(crate::db::StorageBudgetState {
         metrics: crate::db::get_storage_metrics(&pool, &storage_config).unwrap(),
         write_blocked: true,
+        observatory_detail_blocked: false,
     }));
     assert_eq!(
         persist_idempotent(

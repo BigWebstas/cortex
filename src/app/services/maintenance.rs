@@ -34,6 +34,11 @@ impl CortexService {
                     .ok()
                     .map(|metadata| metadata.len());
             let cgroup = read_cgroup_memory_snapshot();
+            let observatory_storage = db::estimate_observatory_storage(
+                pool,
+                db::observatory_detail_budget_bytes(&storage),
+            )
+            .ok();
             Ok(DbMaintenanceStatus {
                 db_path: storage.db_path.clone(),
                 page_count,
@@ -58,6 +63,7 @@ impl CortexService {
                 journal_mode,
                 integrity_ok: None,
                 integrity_messages: Vec::new(),
+                observatory_storage,
             })
         })
         .await

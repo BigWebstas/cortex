@@ -957,6 +957,7 @@ async fn storage_admission_and_configured_scrubbing_apply_to_receipt_transaction
             crate::db::StorageBudgetState {
                 metrics: crate::db::get_storage_metrics(&pool, &storage).unwrap(),
                 write_blocked: true,
+                observatory_detail_blocked: false,
             },
         )));
         let state = SyslogForwardIngestState::new(

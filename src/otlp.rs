@@ -74,6 +74,7 @@ pub const OTLP_SIGNAL_BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
 pub struct OtlpCounters {
     pub logs_received: AtomicU64,
     pub decode_errors: AtomicU64,
+    pub traces_backpressure: AtomicU64,
     pub metrics_accepted: AtomicU64,
     pub metrics_duplicates: AtomicU64,
     pub metrics_rejected: AtomicU64,

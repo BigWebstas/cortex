@@ -71,6 +71,7 @@ async fn flush_batch_retains_entries_while_storage_is_write_blocked() {
     *storage_state.lock() = Some(db::StorageBudgetState {
         metrics: db::get_storage_metrics(&pool, &storage).unwrap(),
         write_blocked: true,
+        observatory_detail_blocked: false,
     });
     let mut batch = envelope_batch(vec![make_entry("blocked write")]);
     let mut storage_blocked = false;
@@ -113,6 +114,7 @@ async fn writer_logs_retained_counts_each_row_once_across_retries() {
     *storage_state.lock() = Some(db::StorageBudgetState {
         metrics: db::get_storage_metrics(&pool, &storage).unwrap(),
         write_blocked: true,
+        observatory_detail_blocked: false,
     });
     let mut batch = envelope_batch(vec![make_entry("held one"), make_entry("held two")]);
     let mut storage_blocked = false;
@@ -176,6 +178,7 @@ async fn writer_retained_level_resets_when_the_backlog_drains() {
     *storage_state.lock() = Some(db::StorageBudgetState {
         metrics: blocked_metrics,
         write_blocked: true,
+        observatory_detail_blocked: false,
     });
     let mut batch = envelope_batch(vec![make_entry("outage one a"), make_entry("outage one b")]);
     let mut storage_blocked = false;
@@ -219,6 +222,7 @@ async fn flush_batch_resumes_after_storage_recovers() {
     let storage_state = Arc::new(Mutex::new(Some(db::StorageBudgetState {
         metrics: db::get_storage_metrics(&pool, &storage).unwrap(),
         write_blocked: false,
+        observatory_detail_blocked: false,
     })));
     let mut batch = envelope_batch(vec![make_entry("resumed write")]);
     let mut storage_blocked = true;
@@ -258,6 +262,7 @@ async fn flush_batch_isolates_bad_rows_and_writes_remaining_entries() {
     let storage_state = Arc::new(Mutex::new(Some(db::StorageBudgetState {
         metrics: db::get_storage_metrics(&pool, &storage).unwrap(),
         write_blocked: false,
+        observatory_detail_blocked: false,
     })));
     let mut batch = envelope_batch(vec![
         make_entry("good row one"),
@@ -294,6 +299,7 @@ async fn flush_batch_retains_bounded_entries_for_large_retryable_failures() {
     let storage_state = Arc::new(Mutex::new(Some(db::StorageBudgetState {
         metrics,
         write_blocked: false,
+        observatory_detail_blocked: false,
     })));
     let mut batch = envelope_batch(
         (0..(FAILED_BATCH_RETAIN_LIMIT + 5))
@@ -425,6 +431,7 @@ async fn storage_blocked_flush_caps_retained_rows_and_counts_discards() {
     let state = Arc::new(Mutex::new(Some(db::StorageBudgetState {
         metrics: db::get_storage_metrics(&pool, &storage).unwrap(),
         write_blocked: true,
+        observatory_detail_blocked: false,
     })));
     let observability = Arc::new(crate::observability::RuntimeObservability::default());
     let context = WriterContext::new(
@@ -453,6 +460,7 @@ async fn shutdown_signal_flushes_queued_rows_before_long_deadline() {
     let state = Arc::new(Mutex::new(Some(db::StorageBudgetState {
         metrics: db::get_storage_metrics(&pool, &storage).unwrap(),
         write_blocked: false,
+        observatory_detail_blocked: false,
     })));
     let observability = Arc::new(crate::observability::RuntimeObservability::default());
     let context = WriterContext::new(
