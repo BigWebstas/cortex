@@ -44,6 +44,10 @@ validate-transcript-forward-env-rename:
     bash scripts/validate-transcript-forward-env-rename.sh
     bash scripts/test-validate-transcript-forward-env-rename.sh
 
+# AO-111: canonical clean-room verification for Agent Observatory release.
+verify-agent-observatory-release:
+    bash scripts/verify-agent-observatory-release.sh
+
 lint:
     cargo clippy -- -D warnings
 
