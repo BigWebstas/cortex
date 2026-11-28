@@ -1197,6 +1197,7 @@ impl RuntimeCore {
         let observability = Arc::clone(&self.observability);
         let fts_merge_pages = self.config.enrichment.fts_merge_pages;
         let cleanup_chunk_size = self.config.storage.cleanup_chunk_size;
+        let observatory_cfg = self.config.agent_observatory.clone();
         let handle = tokio::spawn(async move {
             let period = tokio::time::Duration::from_secs(3600);
             let mut interval = tokio::time::interval_at(
@@ -1234,6 +1235,7 @@ impl RuntimeCore {
                     continue;
                 };
                 let pool = Arc::clone(&purge_pool);
+                let obs_cfg = observatory_cfg.clone();
                 observability.record_task_tick("retention_purge");
                 tracing::debug!(retention_days, "Retention purge tick started");
                 // Tag-based purge runs FIRST so the global purge below scans
@@ -1313,6 +1315,7 @@ impl RuntimeCore {
                     if let Err(e) = db::prune_timeline_rollup(&pool) {
                         tracing::error!(error = %e, "timeline rollup prune failed; continuing");
                     }
+                    mcp_state::run_observatory_retention_tick(&pool, &obs_cfg, cleanup_chunk_size);
                     Ok::<(usize, usize, usize, usize), anyhow::Error>((
                         tag_deleted,
                         heartbeat_deleted,

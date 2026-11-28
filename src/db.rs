@@ -3,6 +3,7 @@
 mod agent_observatory_models_tests;
 
 pub mod agent_observatory;
+pub mod agent_observatory_retention;
 pub mod agent_observatory_status;
 mod analytics;
 mod artifact_evidence;
@@ -45,6 +46,7 @@ mod skill_incident_evidence;
 mod skill_incidents;
 pub(crate) mod stream_health;
 
+pub use agent_observatory_retention::{ObservatoryRetentionOptions, purge_agent_observatory};
 pub(crate) use analytics::PATTERN_SCAN_LIMIT_MAX;
 pub use analytics::{
     AnomalyEntry, AppEntry, Bucket, ClockSkewEntry, ContextRef, IngestRateBuckets,
