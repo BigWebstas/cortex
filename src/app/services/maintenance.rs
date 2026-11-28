@@ -358,6 +358,23 @@ impl CortexService {
         self.db_vacuum(req.full, req.incremental_pages).await
     }
 
+    /// Create a WAL-safe SQLite online snapshot of the entire database
+    /// (canonical logs, heartbeats, inventory/graph, and all Agent Observatory
+    /// tables including runs, relations, events, spans, metrics, projection
+    /// cursors, and stream outbox) using `sqlite3_backup_*`.
+    ///
+    /// Restore contract (AO-099):
+    /// - Never copy or overwrite a live database file while handles are open;
+    ///   stop writers, remove any stale `-wal`/`-shm` sidecars for the target
+    ///   path, place the backup file, and open a brand-new `DbPool`.
+    /// - No observatory state lives outside SQLite except documented scanner
+    ///   and host-agent checkpoints.
+    /// - Stream outbox expiry after restore: `agent_stream_outbox` rows retain
+    ///   their original `expires_at` timestamps and `sqlite_sequence` watermark.
+    ///   If a backup is restored after `expires_at`, the next retention purge
+    ///   deletes expired outbox rows without resetting `sqlite_sequence`, and
+    ///   SSE clients reconnecting with an expired `Last-Event-ID` receive
+    ///   `observatory.reset` (`cursor_expired`) to resync from REST.
     pub async fn db_backup(&self, output: Option<PathBuf>) -> ServiceResult<DbBackupResult> {
         let db_path = self.storage.db_path.clone();
         self.run_db("db_backup", move |pool| {

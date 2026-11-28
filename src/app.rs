@@ -1,4 +1,7 @@
 pub mod agent_observatory;
+#[cfg(test)]
+#[path = "app/agent_observatory_backup_tests.rs"]
+mod agent_observatory_backup_tests;
 pub mod agent_observatory_detail;
 pub mod agent_observatory_ops;
 mod agent_observatory_stream;
