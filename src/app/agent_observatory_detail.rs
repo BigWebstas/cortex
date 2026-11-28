@@ -104,14 +104,18 @@ impl CortexService {
         &self,
         repository_id: i64,
     ) -> ServiceResult<ao::ObservatoryRepositoryRow> {
+        let privacy = self.observatory_config().privacy.clone();
         self.run_db("observatory.repository", move |pool| {
-            ao::resolve_observatory_repository(pool, repository_id)?
-                .ok_or_else(|| anyhow::anyhow!(repository_not_found()))
+            let mut row = ao::resolve_observatory_repository(pool, repository_id)?
+                .ok_or_else(|| anyhow::anyhow!(repository_not_found()))?;
+            crate::agent_observatory::privacy::apply_to_repository_row(&mut row, &privacy);
+            Ok(row)
         })
         .await
     }
 
     pub async fn observatory_run(&self, run_key: String) -> ServiceResult<RunDetail> {
+        let privacy = self.observatory_config().privacy.clone();
         self.run_db("observatory.run", move |pool| {
             // Captured first so a stream resumed from here cannot miss a change
             // made while the related records are read.
@@ -121,7 +125,7 @@ impl CortexService {
                 .ok_or_else(|| anyhow::anyhow!(ServiceError::NotFound("run_not_found".into())))?;
             let mut actors = ao::list_observatory_run_actors(pool, run_id, MAX_ACTORS)?;
             actors.truncate(MAX_ACTORS);
-            Ok(RunDetail {
+            let mut detail = RunDetail {
                 run,
                 actors: actors
                     .into_iter()
@@ -154,7 +158,9 @@ impl CortexService {
                 available_event_kinds: ao::list_run_event_kinds(pool, run_id)?,
                 commit_summary: commit_summary(ao::latest_run_commit(pool, run_id)?)?,
                 latest_stream_cursor: cursor.to_string(),
-            })
+            };
+            crate::agent_observatory::privacy::apply_to_run_detail(&mut detail, &privacy);
+            Ok(detail)
         })
         .await
     }

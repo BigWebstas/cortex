@@ -230,7 +230,11 @@ impl Producer {
             let full = page.rows.len() >= limit;
             for row in page.rows {
                 position = Some(row.id);
-                let frame = event_frame(row, self.settings.max_event_bytes);
+                let frame = event_frame(
+                    row,
+                    self.settings.max_event_bytes,
+                    &self.service.observatory_config().privacy,
+                );
                 if !self.send(frame, page.head).await {
                     return;
                 }
@@ -282,7 +286,11 @@ fn envelope(
     .to_string()
 }
 
-fn event_frame(row: ao::OutboxStreamRow, max_event_bytes: usize) -> Frame {
+fn event_frame(
+    row: ao::OutboxStreamRow,
+    max_event_bytes: usize,
+    privacy: &crate::config::AgentObservatoryPrivacyConfig,
+) -> Frame {
     let id = row.id.to_string();
     // An SSE event name cannot span lines.
     let event = if row.event_name.contains(['\r', '\n']) {
@@ -304,6 +312,7 @@ fn event_frame(row: ao::OutboxStreamRow, max_event_bytes: usize) -> Frame {
     let payload = serde_json::from_str(&row.payload_json)
         .ok()
         .filter(Value::is_object)
+        .map(|val| super::privacy::sanitize_json_value(val, privacy))
         .unwrap_or_else(|| json!({}));
     let mut data = build(payload);
     if data.len() > max_event_bytes {

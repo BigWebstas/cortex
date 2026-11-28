@@ -74,13 +74,17 @@ fn projection_input(source: &TranscriptLogProjection) -> Result<AgentProjectionW
         "last_transcript_at": source.timestamp,
         "source_log_id": source.log_id,
     });
-    let payload = json!({
-        "message": source.message,
-        "message_truncated": source.message_truncated,
-        "metadata": metadata,
-        "project": source.project,
-        "transcript_path": source.transcript_path,
-    });
+    let privacy = crate::config::AgentObservatoryPrivacyConfig::default();
+    let payload = super::privacy::sanitize_json_value(
+        json!({
+            "message": source.message,
+            "message_truncated": source.message_truncated,
+            "metadata": metadata,
+            "project": source.project,
+            "transcript_path": source.transcript_path,
+        }),
+        &privacy,
+    );
     let outbox_payload = json!({
         "event_kind": "transcript",
         "source_log_id": source.log_id,

@@ -1,5 +1,7 @@
 use super::*;
 
+use sha2::{Digest, Sha256};
+
 use opentelemetry_proto::tonic::common::v1::{
     ArrayValue, KeyValueList, any_value::Value as AnyValueKind,
 };

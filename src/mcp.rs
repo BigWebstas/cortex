@@ -17,7 +17,7 @@ mod prompts;
 mod rmcp_server;
 mod routes;
 mod schemas;
-mod tools;
+pub(crate) mod tools;
 
 pub use action_flags::{Defaults, FlagSpec, ValueKind};
 #[cfg(test)]

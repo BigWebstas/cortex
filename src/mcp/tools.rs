@@ -46,7 +46,7 @@ mod skill_incidents;
 mod status;
 
 /// Execute a tool by name
-pub(super) async fn execute_tool(
+pub(crate) async fn execute_tool(
     state: &AppState,
     name: &str,
     args: Value,

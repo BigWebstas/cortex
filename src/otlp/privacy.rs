@@ -12,19 +12,20 @@ use opentelemetry_proto::tonic::common::v1::{
     AnyValue, KeyValue, any_value::Value as AnyValueKind,
 };
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 
+use crate::agent_observatory::privacy::{
+    REDACTED, hash_email_str, is_command_content_key, is_email_key, is_path_key,
+    is_prompt_content_key, is_tool_content_key, is_user_identity_key, scrub_text,
+};
 use crate::config::AgentObservatoryPrivacyConfig;
 use crate::ingest_metadata::attrs_to_metadata_object_with_limit;
-use crate::receiver::enrichment::scrub_ai_message;
 
 use super::normalization::attr_key;
 
-const REDACTED: &str = "[REDACTED]";
 const MAX_NESTED_FIELDS: usize = 128;
 
 pub(crate) fn private_text(value: &str) -> String {
-    scrub_ai_message(value, None)
+    scrub_text(value)
 }
 
 pub(crate) fn private_attributes(
@@ -133,69 +134,7 @@ fn email_hash(value: &AnyValue) -> Value {
     let Some(AnyValueKind::StringValue(value)) = value.value.as_ref() else {
         return Value::String(REDACTED.to_string());
     };
-    let normalized = value.trim().to_ascii_lowercase();
-    if normalized.is_empty() {
-        return Value::String(REDACTED.to_string());
-    }
-    Value::String(format!(
-        "sha256:{:x}",
-        Sha256::digest(normalized.as_bytes())
-    ))
-}
-
-fn is_prompt_content_key(key: &str) -> bool {
-    matches!(
-        key,
-        "gen_ai.input.messages"
-            | "gen_ai.output.messages"
-            | "gen_ai.system_instructions"
-            | "gen_ai.prompt"
-            | "gen_ai.completion"
-            | "gen_ai.prompt.template"
-            | "llm.prompts"
-            | "llm.completions"
-    ) || key.starts_with("gen_ai.prompt.variable.")
-}
-
-fn is_tool_content_key(key: &str) -> bool {
-    matches!(
-        key,
-        "gen_ai.tool.call.arguments" | "gen_ai.tool.call.result" | "gen_ai.tool.definitions"
-    )
-}
-
-fn is_command_content_key(key: &str) -> bool {
-    matches!(
-        key,
-        "process.command" | "process.command_line" | "shell.command" | "command"
-    )
-}
-
-fn is_path_key(key: &str) -> bool {
-    key.ends_with(".path")
-        || matches!(
-            key,
-            "session.cwd" | "codebase.root_path" | "project.path" | "cwd" | "working_directory"
-        )
-}
-
-fn is_email_key(key: &str) -> bool {
-    key == "email" || key.ends_with(".email") || key.ends_with("_email")
-}
-
-fn is_user_identity_key(key: &str) -> bool {
-    matches!(
-        key,
-        "user.id"
-            | "user.name"
-            | "user.full_name"
-            | "user.email"
-            | "enduser.id"
-            | "enduser.role"
-            | "enduser.scope"
-            | "user_id"
-            | "username"
-    )
+    Value::String(hash_email_str(value))
 }
 
 #[cfg(test)]

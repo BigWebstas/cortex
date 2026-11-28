@@ -5,6 +5,7 @@ mod agent_observatory_backup_tests;
 pub mod agent_observatory_detail;
 pub mod agent_observatory_ops;
 mod agent_observatory_stream;
+mod agent_observatory_telemetry;
 mod correlate;
 pub mod cursor;
 mod error;

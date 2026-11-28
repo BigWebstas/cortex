@@ -23,7 +23,7 @@ pub struct Page<T> {
     pub stream_cursor: String,
 }
 
-fn cursor_error(error: CursorError) -> ServiceError {
+pub(super) fn cursor_error(error: CursorError) -> ServiceError {
     ServiceError::InvalidInput(error.to_string())
 }
 /// Resolve a run key or fail with `NotFound("run_not_found")` (HTTP 404).
@@ -34,11 +34,11 @@ pub(super) fn resolve_run(
     ao::resolve_observatory_run(pool, run_key)?
         .ok_or_else(|| anyhow::anyhow!(ServiceError::NotFound("run_not_found".into())))
 }
-fn limit(value: usize, maximum: usize) -> usize {
+pub(super) fn limit(value: usize, maximum: usize) -> usize {
     value.clamp(1, maximum)
 }
 #[allow(clippy::too_many_arguments)]
-fn page<T>(
+pub(super) fn page<T>(
     mut items: Vec<T>,
     requested: usize,
     maximum: usize,
@@ -84,7 +84,7 @@ fn page<T>(
         stream_cursor,
     })
 }
-fn decode(
+pub(super) fn decode(
     value: Option<&str>,
     fingerprint: &str,
     direction: CursorDirection,
@@ -93,7 +93,7 @@ fn decode(
         .map(|v| decode_cursor(v, fingerprint, direction).map_err(cursor_error))
         .transpose()
 }
-fn snapshot(pool: &db::DbPool, table: &str) -> anyhow::Result<(String, String, i64)> {
+pub(super) fn snapshot(pool: &db::DbPool, table: &str) -> anyhow::Result<(String, String, i64)> {
     let conn = pool.get()?;
     let high_water = conn.query_row(
         &format!("SELECT COALESCE(MAX(id),0) FROM {table}"),
@@ -116,7 +116,7 @@ fn snapshot(pool: &db::DbPool, table: &str) -> anyhow::Result<(String, String, i
 
 const MAX_FILTER_BYTES: usize = 512;
 const MAX_FILTER_VALUES: usize = 32;
-fn validate_text(value: &Option<String>, name: &str) -> ServiceResult<()> {
+pub(super) fn validate_text(value: &Option<String>, name: &str) -> ServiceResult<()> {
     if value
         .as_ref()
         .is_some_and(|v| v.is_empty() || v.len() > MAX_FILTER_BYTES)
@@ -193,10 +193,11 @@ impl CortexService {
         validate_range(&query.since, &query.until)?;
         let fingerprint = filter_fingerprint(&query).map_err(cursor_error)?;
         let decoded = decode(cursor.as_deref(), &fingerprint, CursorDirection::Desc)?;
+        let privacy = self.observatory_config().privacy.clone();
         self.run_db("observatory.repositories", move |pool| {
             let snap = snapshot(pool, "repositories")?;
             let high_water = decoded.as_ref().map_or(snap.2, |c| c.high_water);
-            let (rows, meta) = (
+            let (mut rows, meta) = (
                 ao::list_observatory_repositories(
                     pool,
                     &query,
@@ -206,6 +207,9 @@ impl CortexService {
                 )?,
                 snap,
             );
+            rows.iter_mut().for_each(|r| {
+                crate::agent_observatory::privacy::apply_to_repository_row(r, &privacy)
+            });
             page(
                 rows,
                 requested,
@@ -241,10 +245,11 @@ impl CortexService {
         }
         let fingerprint = filter_fingerprint(&query).map_err(cursor_error)?;
         let decoded = decode(cursor.as_deref(), &fingerprint, CursorDirection::Desc)?;
+        let privacy = self.observatory_config().privacy.clone();
         self.run_db("observatory.runs", move |pool| {
             let snap = snapshot(pool, "agent_runs")?;
             let high_water = decoded.as_ref().map_or(snap.2, |c| c.high_water);
-            let (rows, meta) = (
+            let (mut rows, meta) = (
                 ao::list_observatory_runs(
                     pool,
                     &query,
@@ -254,6 +259,8 @@ impl CortexService {
                 )?,
                 snap,
             );
+            rows.iter_mut()
+                .for_each(|r| crate::agent_observatory::privacy::apply_to_run_row(r, &privacy));
             page(
                 rows,
                 requested,
@@ -298,10 +305,11 @@ impl CortexService {
         })
         .map_err(cursor_error)?;
         let decoded = decode(cursor.as_deref(), &fingerprint, CursorDirection::Desc)?;
+        let privacy = self.observatory_config().privacy.clone();
         self.run_db("observatory.worktrees", move |pool| {
             let snap = snapshot(pool, "repository_worktrees")?;
             let high_water = decoded.as_ref().map_or(snap.2, |c| c.high_water);
-            let rows = ao::list_observatory_worktrees(
+            let mut rows = ao::list_observatory_worktrees(
                 pool,
                 repository_id,
                 branch.as_deref(),
@@ -311,6 +319,9 @@ impl CortexService {
                 limit(requested, 200) + 1,
                 high_water,
             )?;
+            rows.iter_mut().for_each(|r| {
+                crate::agent_observatory::privacy::apply_to_worktree_row(r, &privacy)
+            });
             let meta = snap;
             page(
                 rows,
@@ -364,13 +375,14 @@ impl CortexService {
             CursorDirection::Desc
         };
         let decoded = decode(cursor.as_deref(), &fingerprint, direction)?;
+        let privacy = self.observatory_config().privacy.clone();
         self.run_db("observatory.events", move |pool| {
             // Unknown run -> 404, same resolution as telemetry; a known run
             // with no events still falls through to an empty 200 page.
             resolve_run(pool, &run_key)?;
             let snap = snapshot(pool, "agent_run_events")?;
             let high_water = decoded.as_ref().map_or(snap.2, |c| c.high_water);
-            let (rows, meta) = (
+            let (mut rows, meta) = (
                 ao::list_observatory_events(
                     pool,
                     &run_key,
@@ -382,6 +394,8 @@ impl CortexService {
                 )?,
                 snap,
             );
+            rows.iter_mut()
+                .for_each(|r| crate::agent_observatory::privacy::apply_to_event_row(r, &privacy));
             page(
                 rows,
                 requested,
@@ -394,112 +408,6 @@ impl CortexService {
                 high_water,
             )
             .map_err(|e| anyhow::anyhow!(e.to_string()))
-        })
-        .await
-    }
-
-    pub async fn observatory_telemetry(
-        &self,
-        run_key: String,
-        query: ao::TelemetryQuery,
-        span_cursor: Option<String>,
-        metric_cursor: Option<String>,
-        span_limit: usize,
-        metric_limit: usize,
-    ) -> ServiceResult<(Page<ao::ObservatorySpanRow>, Page<ao::ObservatoryMetricRow>)> {
-        validate_text(&query.trace_id, "trace_id")?;
-        validate_text(&query.metric_name, "metric_name")?;
-        if query.since_nano.is_some_and(|v| v < 0)
-            || query.until_nano.is_some_and(|v| v < 0)
-            || matches!((query.since_nano, query.until_nano), (Some(a), Some(b)) if a > b)
-        {
-            return Err(ServiceError::InvalidInput("invalid_nano_range".into()));
-        }
-        if run_key.is_empty() || run_key.len() > MAX_FILTER_BYTES {
-            return Err(ServiceError::InvalidInput("invalid_run_key".into()));
-        }
-        #[derive(Serialize)]
-        struct Bound<'a> {
-            run_key: &'a str,
-            query: &'a ao::TelemetryQuery,
-            signal: &'static str,
-        }
-        let span_fp = filter_fingerprint(&Bound {
-            run_key: &run_key,
-            query: &query,
-            signal: "spans",
-        })
-        .map_err(cursor_error)?;
-        let metric_fp = filter_fingerprint(&Bound {
-            run_key: &run_key,
-            query: &query,
-            signal: "metrics",
-        })
-        .map_err(cursor_error)?;
-        let spans_after = decode(span_cursor.as_deref(), &span_fp, CursorDirection::Desc)?;
-        let metrics_after = decode(metric_cursor.as_deref(), &metric_fp, CursorDirection::Desc)?;
-        self.run_db("observatory.telemetry", move |pool| {
-            let (run_id, identity) = resolve_run(pool, &run_key)?;
-            let span_after = spans_after
-                .as_ref()
-                .map(|c| c.sort.parse::<i64>().map(|sort| (sort, c.id)))
-                .transpose()
-                .map_err(|_| anyhow::anyhow!(CursorError::Invalid))?;
-            let metric_after = metrics_after
-                .as_ref()
-                .map(|c| c.sort.parse::<i64>().map(|sort| (sort, c.id)))
-                .transpose()
-                .map_err(|_| anyhow::anyhow!(CursorError::Invalid))?;
-            let snap_spans = snapshot(pool, "otel_spans")?;
-            let snap_metrics = snapshot(pool, "otel_metric_points")?;
-            let span_high_water = spans_after.as_ref().map_or(snap_spans.2, |c| c.high_water);
-            let metric_high_water = metrics_after
-                .as_ref()
-                .map_or(snap_metrics.2, |c| c.high_water);
-            let spans = ao::list_observatory_spans(
-                pool,
-                run_id,
-                &identity,
-                &query,
-                span_after,
-                limit(span_limit, 500) + 1,
-                span_high_water,
-            )?;
-            let metrics = ao::list_observatory_metrics(
-                pool,
-                run_id,
-                &identity,
-                &query,
-                metric_after,
-                limit(metric_limit, 500) + 1,
-                metric_high_water,
-            )?;
-            let meta = snapshot(pool, "agent_stream_outbox")?;
-            let span_page = page(
-                spans,
-                span_limit,
-                500,
-                &span_fp,
-                CursorDirection::Desc,
-                |row| (row.start_time_unix_nano.to_string(), row.id),
-                meta.0.clone(),
-                meta.1.clone(),
-                span_high_water,
-            )
-            .map_err(|e| anyhow::anyhow!(e.to_string()))?;
-            let metric_page = page(
-                metrics,
-                metric_limit,
-                500,
-                &metric_fp,
-                CursorDirection::Desc,
-                |row| (row.time_unix_nano.to_string(), row.id),
-                meta.0,
-                meta.1,
-                metric_high_water,
-            )
-            .map_err(|e| anyhow::anyhow!(e.to_string()))?;
-            Ok((span_page, metric_page))
         })
         .await
     }
