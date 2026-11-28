@@ -182,46 +182,58 @@ export CORTEX_ADGUARD_SOURCE_IP="$EDGE_SOURCE_IP"
 
 ---
 
-## Phase 5 — OTel client config (claude code + codex)
+## Phase 5 — OTel client config (Claude Code, Codex, Gemini CLI) and host-agent forwarding
 
 Hosts: **<DEV_HOST>, <WINDOWS_WSL_HOST>, <LAPTOP_WSL_HOST>**.
 
 ### Prerequisite
 
-Phase 1 must be deployed and healthy first:
+Cortex OTLP HTTP/protobuf endpoints (`/v1/logs`, `/v1/metrics`, `/v1/traces`) must be reachable and healthy first:
 
 ```bash
 curl -s "http://${DEV_HOST}:3100/health" | jq
-# {"status":"ok","otlp_logs_received":0,"otlp_decode_errors":0}
 ```
 
-### Claude Code
-
-Render both endpoint templates using the sourced environment first:
+Render all three OTLP templates using the sourced environment first (secrets stay as `${CORTEX_TOKEN}` environment placeholders):
 
 ```bash
 scripts/render-deploy-templates.sh
 ```
 
+### Claude Code
+
 `~/.claude/settings.json` — **merge** the `env` block from
 `deploy/rendered/claude-code-settings.example.json` into the existing file
-(do not overwrite). On a fresh host, copy the example file directly.
+(do not overwrite). Privacy defaults keep `OTEL_LOG_USER_PROMPTS=0` and
+`OTEL_LOG_TOOL_DETAILS=0`.
 
 ### Codex
 
 `~/.codex/config.toml` — append the `[otel]` block from
-`deploy/rendered/codex-config.example.toml`. Create the file if absent.
+`deploy/rendered/codex-config.example.toml` (logs, traces, and metrics over
+HTTP/protobuf with `log_user_prompt = false`). Create the file if absent.
+
+### Gemini CLI
+
+`~/.gemini/settings.json` — **merge** the `telemetry` block from
+`deploy/rendered/gemini-settings.example.json` (`logPrompts: false`) and export
+`OTEL_EXPORTER_OTLP_HEADERS="Authorization=Bearer ${CORTEX_TOKEN}"` plus
+`OTEL_RESOURCE_ATTRIBUTES="host.name=${HOSTNAME},project.path=${PWD}"` in your
+shell environment.
+
+### Host-local agent forwarding
+
+Use `deploy/heartbeat-agent.env.example` as the template for
+`~/.cortex/heartbeat-agent.env` (`chmod 0600`), enabling remote AI transcript
+forwarding with `CORTEX_AGENT_AI_TRANSCRIPT_FORWARD=true`.
 
 ### Verify
 
-After each config change, start a new claude/codex session, then:
+After each config change, start a new Claude/Codex/Gemini session, then:
 
 ```bash
-# Should increment after each session
-curl -s "http://${DEV_HOST}:3100/health" | jq .otlp_logs_received
-
-# Records should be searchable
-mcporter call --config config/mcporter.json cortex.search 'service:claude-code' limit=5
+cortex agents status --json
+cortex agents list --limit 10 --json
 ```
 
 ---

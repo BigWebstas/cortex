@@ -1,0 +1,19 @@
+{
+  "_comment_merge": "Merge this telemetry block into ~/.gemini/settings.json; render ${CORTEX_OTLP_ENDPOINT} with scripts/render-deploy-templates.sh. Export OTEL_EXPORTER_OTLP_HEADERS and OTEL_RESOURCE_ATTRIBUTES in your shell environment rather than hardcoding tokens.",
+  "_comment_correlation": "Gemini CLI emits session.id and gen_ai.conversation.id across OTLP HTTP/protobuf logs (/v1/logs), traces (/v1/traces), and metrics (/v1/metrics). Set OTEL_RESOURCE_ATTRIBUTES=\"host.name=${HOSTNAME},project.path=${PWD}\" and OTEL_EXPORTER_OTLP_HEADERS=\"Authorization=Bearer ${CORTEX_TOKEN}\" in the launcher environment.",
+  "_comment_privacy": "Safe default: logPrompts=false prevents exporting raw user prompts. Keep secrets strictly in environment placeholders.",
+  "telemetry": {
+    "enabled": true,
+    "target": "local",
+    "otlpEndpoint": "${CORTEX_OTLP_ENDPOINT}",
+    "otlpProtocol": "http",
+    "logPrompts": false,
+    "useCollector": true
+  },
+  "_recommended_shell_env": {
+    "OTEL_EXPORTER_OTLP_PROTOCOL": "http/protobuf",
+    "OTEL_EXPORTER_OTLP_ENDPOINT": "${CORTEX_OTLP_ENDPOINT}",
+    "OTEL_EXPORTER_OTLP_HEADERS": "Authorization=Bearer ${CORTEX_TOKEN}",
+    "OTEL_RESOURCE_ATTRIBUTES": "host.name=${HOSTNAME},project.path=${PWD}"
+  }
+}

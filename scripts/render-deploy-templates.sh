@@ -22,13 +22,15 @@ output_dir="${1:-$repo_root/deploy/rendered}"
 mkdir -p "$output_dir"
 staging_dir="$(mktemp -d)"
 trap 'rm -rf "$staging_dir"' EXIT
-for source in codex-config.example.toml claude-code-settings.example.json; do
+for source in codex-config.example.toml claude-code-settings.example.json gemini-settings.example.json; do
   sed "s|\${CORTEX_OTLP_ENDPOINT}|$CORTEX_OTLP_ENDPOINT|g" \
     "$repo_root/deploy/otel/$source" > "$staging_dir/$source"
 done
 jq empty "$staging_dir/claude-code-settings.example.json"
+jq empty "$staging_dir/gemini-settings.example.json"
 python3 -c 'import pathlib, sys, tomllib; tomllib.loads(pathlib.Path(sys.argv[1]).read_text())' \
   "$staging_dir/codex-config.example.toml"
 install -m 0644 "$staging_dir/claude-code-settings.example.json" "$output_dir/"
+install -m 0644 "$staging_dir/gemini-settings.example.json" "$output_dir/"
 install -m 0644 "$staging_dir/codex-config.example.toml" "$output_dir/"
 echo "Rendered deployment templates in $output_dir"
