@@ -47,6 +47,8 @@ pub struct ProjectorStatusSection {
     pub cursors: Vec<ProjectionCursorSnapshot>,
     #[serde(default)]
     pub storage_estimate: Option<ObservatoryStorageEstimate>,
+    #[serde(default)]
+    pub mismatched_projection_runs: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -111,12 +113,26 @@ impl CortexService {
         if db.schema_version < AGENT_OBSERVATORY_SCHEMA_VERSION {
             warnings.push("schema_version_behind_target".to_string());
         }
+        if db.mismatched_projection_runs > 0 {
+            warnings.push("projection_version_mismatch".to_string());
+        }
+        if config.enabled
+            && db
+                .projector_health
+                .as_ref()
+                .is_none_or(|health| health.status == "stopped")
+        {
+            warnings.push("projector_stopped".to_string());
+        }
         if db
             .projector_health
             .as_ref()
-            .is_some_and(|health| health.status != "ok" && health.status != "healthy")
+            .is_some_and(|health| !matches!(health.status.as_str(), "ok" | "healthy" | "stopped"))
         {
             warnings.push("projector_unhealthy".to_string());
+        }
+        if config.enabled && db.cursors.iter().any(|cursor| cursor.lag_rows > 0) {
+            warnings.push("projector_lagged".to_string());
         }
         if storage_estimate.detail_blocked
             || db
@@ -133,8 +149,25 @@ impl CortexService {
         {
             warnings.push("git_observer_unhealthy".to_string());
         }
+        if db.git_health.as_ref().is_some_and(|health| {
+            health.detail.contains("overflow") || health.detail.contains("truncated")
+        }) || (config.git.enabled
+            && config.git.max_repositories > 0
+            && db.git_topology.repositories >= config.git.max_repositories as u64)
+        {
+            warnings.push("git_observer_overflow".to_string());
+        }
+        if stream.max_clients > 0 && stream.active_clients >= stream.max_clients {
+            warnings.push("stream_clients_at_capacity".to_string());
+        }
         if !web.embedded {
             warnings.push("web_bundle_not_embedded".to_string());
+        } else if web.source_revision.is_none()
+            || web.aurora_revision.is_none()
+            || web.next_version.is_none()
+            || web.asset_count == 0
+        {
+            warnings.push("web_manifest_stale".to_string());
         }
 
         Ok(ObservatoryStatusResponse {
@@ -149,6 +182,7 @@ impl CortexService {
                 health: db.projector_health,
                 cursors: db.cursors,
                 storage_estimate: Some(storage_estimate),
+                mismatched_projection_runs: db.mismatched_projection_runs,
             },
             git_observer: GitObserverStatusSection {
                 enabled: config.enabled && config.git.enabled,

@@ -33,6 +33,7 @@ mod transcript_roots;
 pub mod verification;
 
 pub use debug_wrapper::{run_debug_compose_setup, run_debug_wrapper_setup};
+pub(crate) use doctor::check_transcript_forward_env_migration;
 pub use doctor::run_setup_doctor;
 pub use firstrun::run_setup;
 pub(crate) use firstrun::{

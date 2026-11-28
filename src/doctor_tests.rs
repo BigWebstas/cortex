@@ -214,6 +214,7 @@ fn json_error_count_ignores_expected_production_dev_wrapper_errors() {
         ingestion: empty_ingestion_report(),
         heartbeats: empty_heartbeat_report(),
         ai: serde_json::json!({}),
+        observatory: empty_observatory_report(),
     };
 
     assert_eq!(report.error_count(), 0);
@@ -262,9 +263,19 @@ fn json_error_count_includes_compose_binary_and_top_level_section_errors() {
             error: None,
         },
         ai: serde_json::json!({"error": "db unavailable"}),
+        observatory: empty_observatory_report(),
     };
 
     assert_eq!(report.error_count(), 7);
+}
+
+fn empty_observatory_report() -> observatory::ObservatoryDoctorReport {
+    observatory::ObservatoryDoctorReport {
+        checks: Vec::new(),
+        warning_count: 0,
+        error_count: 0,
+        error: None,
+    }
 }
 
 fn empty_ingestion_report() -> DoctorIngestionReport {

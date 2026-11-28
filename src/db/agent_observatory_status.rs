@@ -60,6 +60,7 @@ pub struct GitTopologySnapshot {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ObservatoryDbStatus {
     pub schema_version: i64,
+    pub mismatched_projection_runs: u64,
     pub cursors: Vec<ProjectionCursorSnapshot>,
     pub projector_health: Option<WorkerHealthSnapshot>,
     pub git_health: Option<WorkerHealthSnapshot>,
@@ -203,6 +204,15 @@ pub fn read_observatory_db_status(pool: &DbPool) -> Result<ObservatoryDbStatus> 
             |row| row.get(0),
         )
         .unwrap_or(0);
+    let mismatched_projection_runs: i64 = tx
+        .query_row(
+            "SELECT COUNT(*) FROM agent_runs WHERE projection_version != ?1",
+            [i64::from(
+                crate::agent_observatory::AGENT_OBSERVATORY_PROJECTION_VERSION,
+            )],
+            |row| row.get(0),
+        )
+        .unwrap_or(0);
 
     let mut cursors = Vec::with_capacity(SOURCE_ORDER.len());
     for (source_name, table) in SOURCE_ORDER {
@@ -250,6 +260,7 @@ pub fn read_observatory_db_status(pool: &DbPool) -> Result<ObservatoryDbStatus> 
 
     Ok(ObservatoryDbStatus {
         schema_version,
+        mismatched_projection_runs: u64::try_from(mismatched_projection_runs.max(0)).unwrap_or(0),
         cursors,
         projector_health,
         git_health,

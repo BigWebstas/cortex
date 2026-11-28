@@ -366,14 +366,16 @@ where
     {
         return timer.finish(
             SetupStatus::Error,
-            "conflicting duplicate transcript forwarding values; manual resolution required",
+            format!(
+                "conflicting duplicate remote transcript forwarding values ({AI_TRANSCRIPT_FORWARD_LEGACY_ENV} vs {AI_TRANSCRIPT_FORWARD_ENV}); manual resolution required (governs remote forwarding only; local session ingestion is unaffected)"
+            ),
         );
     }
     let has_legacy = assignments.iter().any(|(_, _, legacy)| *legacy);
     if !has_legacy && assignments.len() == 1 {
         return timer.finish(
             SetupStatus::Ok,
-            "transcript forwarding uses current variable name",
+            "remote transcript forwarding uses current variable name",
         );
     }
     if !fix || !yes {
@@ -381,7 +383,7 @@ where
         return timer.finish(
             SetupStatus::Warn,
             format!(
-                "deprecated {AI_TRANSCRIPT_FORWARD_LEGACY_ENV} or duplicate transcript forwarding configuration; run with {authorization} to normalize to {AI_TRANSCRIPT_FORWARD_ENV}"
+                "deprecated {AI_TRANSCRIPT_FORWARD_LEGACY_ENV} or duplicate remote transcript forwarding configuration (local session ingestion is unaffected); run with {authorization} to normalize to {AI_TRANSCRIPT_FORWARD_ENV}"
             ),
         );
     }
