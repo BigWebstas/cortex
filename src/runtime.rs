@@ -422,7 +422,8 @@ impl RuntimeCore {
         let maintenance_permit = Arc::new(Semaphore::new(1));
         let mut service = CortexService::new(Arc::clone(&pool), config.storage.clone())
             .with_llm_config(config.llm.clone())
-            .with_maintenance_permit(Arc::clone(&maintenance_permit));
+            .with_maintenance_permit(Arc::clone(&maintenance_permit))
+            .with_observatory_config(config.agent_observatory.clone());
         if is_stdio {
             service = service.with_file_tail_registry(file_tail_registry);
         } else {

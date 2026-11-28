@@ -1,6 +1,6 @@
 //! Single-resource Agent Observatory reads.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::agent_observatory::resolve_run;
 use super::{CortexService, ServiceError, ServiceResult};
@@ -9,7 +9,7 @@ use crate::db::agent_observatory as ao;
 const MAX_ACTORS: usize = 256;
 const MAX_WORKTREE_EVIDENCE: usize = 128;
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RunActor {
     pub key: String,
     pub native_id: String,
@@ -20,7 +20,7 @@ pub struct RunActor {
     pub ended_at: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Evidence {
     pub kind: String,
     pub source: String,
@@ -31,7 +31,7 @@ pub struct Evidence {
     pub detail: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CommitSummary {
     pub sha: String,
     pub parent_shas: Vec<String>,
@@ -49,7 +49,7 @@ pub struct CommitSummary {
     pub evidence: Vec<Evidence>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RunDetail {
     pub run: ao::ObservatoryRunRow,
     pub actors: Vec<RunActor>,

@@ -196,6 +196,7 @@ pub struct CortexService {
     /// signature rows never enter this map.
     pub(super) recurring_error_bundle_cache:
         Arc<Mutex<BTreeMap<String, RecurringErrorComparisonEntry>>>,
+    observatory_config: crate::config::AgentObservatoryConfig,
 }
 
 /// Number of read permits issued for a given r2d2 pool size.
@@ -246,7 +247,20 @@ impl CortexService {
             file_tail_statuses: None,
             llm_runner,
             recurring_error_bundle_cache: Arc::new(Mutex::new(BTreeMap::new())),
+            observatory_config: crate::config::AgentObservatoryConfig::default(),
         }
+    }
+
+    pub fn with_observatory_config(
+        mut self,
+        config: crate::config::AgentObservatoryConfig,
+    ) -> Self {
+        self.observatory_config = config;
+        self
+    }
+
+    pub fn observatory_config(&self) -> &crate::config::AgentObservatoryConfig {
+        &self.observatory_config
     }
 
     /// Test constructor that injects a custom `OsAdapter`.
@@ -280,6 +294,7 @@ impl CortexService {
             file_tail_statuses: None,
             llm_runner,
             recurring_error_bundle_cache: Arc::new(Mutex::new(BTreeMap::new())),
+            observatory_config: crate::config::AgentObservatoryConfig::default(),
         }
     }
 

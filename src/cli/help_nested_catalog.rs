@@ -3,6 +3,44 @@ use super::NestedCommandDoc;
 
 pub(super) const NESTED_CATALOG: &[NestedCommandDoc] = &[
     NestedCommandDoc {
+        path: "agents list",
+        summary: "List Agent Observatory runs with optional filters and keyset pagination",
+        usage: &[
+            "cortex agents list [--repository-id ID] [--worktree-id ID] [--branch BRANCH] [--status STATUS] [--tool TOOL] [--host HOST] [--query TEXT] [--since TIME] [--until TIME] [--active-only] [--cursor CURSOR] [--limit N] [--json]",
+        ],
+    },
+    NestedCommandDoc {
+        path: "agents show",
+        summary: "Show detailed Agent Observatory run metadata, actors, worktree evidence, and commit summary",
+        usage: &["cortex agents show RUN_KEY [--json]"],
+    },
+    NestedCommandDoc {
+        path: "agents events",
+        summary: "List bounded timeline events for one Agent Observatory run",
+        usage: &[
+            "cortex agents events RUN_KEY [--kind KIND] [--severity-min 0..7] [--actor-key KEY] [--trace-id HEX] [--query TEXT] [--since TIME] [--until TIME] [--include-payload] [--order asc|desc] [--cursor CURSOR] [--limit N] [--json]",
+        ],
+    },
+    NestedCommandDoc {
+        path: "agents repositories",
+        summary: "List Agent Observatory Git repositories with worktree and active-run counts",
+        usage: &[
+            "cortex agents repositories [--host HOST] [--query TEXT] [--active-runs-only] [--include-removed] [--since TIME] [--until TIME] [--cursor CURSOR] [--limit N] [--json]",
+        ],
+    },
+    NestedCommandDoc {
+        path: "agents status",
+        summary: "Inspect Agent Observatory projector, Git observer, stream, OTLP, and web bundle health",
+        usage: &["cortex agents status [--json]"],
+    },
+    NestedCommandDoc {
+        path: "agents watch",
+        summary: "Stream Agent Observatory outbox events live (SSE over HTTP or in-process StreamHub locally; Ctrl-C exits 0)",
+        usage: &[
+            "cortex agents watch [--after ID] [--repository-id ID] [--worktree-id ID] [--run-key KEY] [--json]",
+        ],
+    },
+    NestedCommandDoc {
         path: "ingest inventory",
         summary: "Collect native homelab inventory into the private filesystem cache",
         usage: &[

@@ -20,6 +20,7 @@
 //! Remaining (each is ~50-100 LOC of parse functions):
 //! db, setup, compose, config, hosts sources, timeline, patterns, etc.
 
+pub(crate) mod agents;
 pub(crate) mod alerts;
 pub(crate) mod anomalies;
 pub(crate) mod apps;

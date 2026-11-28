@@ -1,10 +1,18 @@
 use super::args_config::ConfigCommand;
 use cortex::compose::{ComposeTarget, MutationOptions};
 
+mod agents;
 mod alerts;
 mod assess;
+mod file_tail;
 mod sessions;
 mod surface;
+
+pub(crate) use agents::{
+    AgentsCommand, AgentsEventsArgs, AgentsListArgs, AgentsRepositoriesArgs, AgentsShowArgs,
+    AgentsStatusArgs, AgentsWatchArgs,
+};
+pub(crate) use file_tail::{FileTailAddArgs, FileTailCommand, FileTailIdArgs, FileTailListArgs};
 
 pub(crate) use alerts::{
     AlertsCommand, NotifyCommand, NotifyRecentArgs, NotifyTestArgs, SigAckArgs, SigCommand,
@@ -37,6 +45,7 @@ pub(crate) enum CliCommand {
     Tail(TailArgs),
     Errors(TimeRangeArgs),
     Hosts(HostsCommand),
+    Agents(AgentsCommand),
     Sessions(SessionsCommand),
     Assess(AssessCommand),
     Incident(IncidentArgs),
@@ -88,16 +97,6 @@ pub(crate) enum StatsCommand {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum FileTailCommand {
-    List(FileTailListArgs),
-    Status(FileTailListArgs),
-    Add(FileTailAddArgs),
-    Remove(FileTailIdArgs),
-    Enable(FileTailIdArgs),
-    Disable(FileTailIdArgs),
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum IngestCommand {
     Shell(ShellCommand),
     Inventory(InventoryCommand),
@@ -105,29 +104,6 @@ pub(crate) enum IngestCommand {
     SyslogStatus(OutputArgs),
     DockerStatus(OutputArgs),
     DockerSources(OutputArgs),
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub(crate) struct FileTailListArgs {
-    pub json: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct FileTailIdArgs {
-    pub id: String,
-    pub json: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct FileTailAddArgs {
-    pub id: Option<String>,
-    pub path: String,
-    pub tag: Option<String>,
-    pub host: Option<String>,
-    pub facility: Option<String>,
-    pub severity: Option<String>,
-    pub start_at_end: bool,
-    pub json: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

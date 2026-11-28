@@ -2,7 +2,7 @@
 
 use anyhow::{Context, Result};
 use rusqlite::{OptionalExtension, TransactionBehavior};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::DbPool;
 
@@ -17,7 +17,7 @@ const SOURCE_ORDER: &[(&str, Option<&str>)] = &[
     ("repository_observations", Some("repository_observations")),
 ];
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProjectionCursorSnapshot {
     pub source_name: String,
     pub last_source_id: String,
@@ -26,7 +26,7 @@ pub struct ProjectionCursorSnapshot {
     pub updated_at: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorkerHealthSnapshot {
     pub worker: String,
     pub status: String,
@@ -35,14 +35,14 @@ pub struct WorkerHealthSnapshot {
     pub updated_at: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OutboxBoundsSnapshot {
     pub oldest_id: Option<String>,
     pub latest_id: Option<String>,
     pub count: u64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OtlpSignalSnapshot {
     pub spans_count: u64,
     pub latest_span_received_at: Option<String>,
@@ -50,7 +50,7 @@ pub struct OtlpSignalSnapshot {
     pub latest_metric_received_at: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GitTopologySnapshot {
     pub repositories: u64,
     pub active_worktrees: u64,

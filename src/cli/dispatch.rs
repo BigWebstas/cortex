@@ -406,9 +406,12 @@ fn id_request(op: FileTailOp, args: FileTailIdArgs) -> (FileTailRequest, bool) {
     (FileTailRequest::id_op(op, args.id), args.json)
 }
 
+mod agents;
+mod agents_watch;
 mod artifact_evidence;
 mod surface;
 
+pub(crate) use self::agents::run_agents;
 pub(crate) use self::artifact_evidence::run_artifact_evidence;
 pub(crate) use self::surface::{
     run_anomalies, run_apps, run_clock_skew, run_compare, run_correlate_state, run_entity_lookup,

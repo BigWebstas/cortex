@@ -21,6 +21,10 @@ pub mod skill_signal_detectors;
 pub(crate) mod time;
 mod watch_status;
 
+pub use crate::db::agent_observatory::{
+    AgentEventKind, AgentEventQuery, AgentRunQuery, ObservatoryEventRow, ObservatoryRepositoryRow,
+    ObservatoryRunRow, RepositoryQuery, RunStatus,
+};
 pub use correlate::severity_at_or_above;
 pub use error::{ServiceError, ServiceResult};
 pub use incident_findings::{ContributingFactor, FailureMode, IncidentFindings, PreventionHint};

@@ -25,6 +25,7 @@ pub(crate) fn parse_command(args: Vec<String>) -> Result<CliCommand> {
         "filter" => parse_filter(rest),
         "tail" => parse_tail(rest),
         "hosts" => parse_hosts(rest),
+        "agents" => commands::agents::parse_agents(rest),
         "sessions" => parse_sessions_command(rest),
         "assess" => parse_assess(rest),
         "analysis" => parse_analysis(rest),

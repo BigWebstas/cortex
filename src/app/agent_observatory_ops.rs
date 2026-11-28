@@ -1,6 +1,6 @@
 //! Agent Observatory status service assembly.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::{CortexService, ServiceResult};
 use crate::agent_observatory::stream::StreamHubStatus;
@@ -13,7 +13,28 @@ use crate::db::agent_observatory_status::{
 };
 use crate::web_app::{self, WebBundleMetadata};
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WebBundleStatus {
+    pub embedded: bool,
+    pub source_revision: Option<String>,
+    pub aurora_revision: Option<String>,
+    pub next_version: Option<String>,
+    pub asset_count: usize,
+}
+
+impl From<WebBundleMetadata> for WebBundleStatus {
+    fn from(meta: WebBundleMetadata) -> Self {
+        Self {
+            embedded: meta.embedded,
+            source_revision: meta.source_revision.map(str::to_owned),
+            aurora_revision: meta.aurora_revision.map(str::to_owned),
+            next_version: meta.next_version.map(str::to_owned),
+            asset_count: meta.asset_count,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProjectorStatusSection {
     pub running: bool,
     pub poll_ms: u64,
@@ -23,7 +44,7 @@ pub struct ProjectorStatusSection {
     pub cursors: Vec<ProjectionCursorSnapshot>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GitObserverStatusSection {
     pub enabled: bool,
     pub roots_configured: usize,
@@ -35,7 +56,7 @@ pub struct GitObserverStatusSection {
     pub health: Option<WorkerHealthSnapshot>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StreamStatusSection {
     pub active_clients: usize,
     pub max_clients: usize,
@@ -49,7 +70,7 @@ pub struct StreamStatusSection {
 }
 
 /// Exact OpenAPI `Status` payload (`additionalProperties: false`).
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ObservatoryStatusResponse {
     pub enabled: bool,
     pub schema_version: i64,
@@ -58,7 +79,7 @@ pub struct ObservatoryStatusResponse {
     pub git_observer: GitObserverStatusSection,
     pub stream: StreamStatusSection,
     pub otlp: OtlpSignalSnapshot,
-    pub web: WebBundleMetadata,
+    pub web: WebBundleStatus,
     pub warnings: Vec<String>,
 }
 
@@ -71,7 +92,7 @@ impl CortexService {
         let db = self
             .run_db("observatory.status", read_observatory_db_status)
             .await?;
-        let web = web_app::bundle_metadata();
+        let web = WebBundleStatus::from(web_app::bundle_metadata());
 
         let mut warnings = Vec::new();
         if !config.enabled {

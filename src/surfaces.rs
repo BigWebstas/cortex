@@ -262,6 +262,7 @@ pub const SURFACE_SPECS: &[SurfaceSpec] = &[
     cli!("hosts", Hosts, Canonical, Read),
     cli!("apps", Search, Canonical, Read),
     cli!("artifactevents", Evidence, Canonical, Read),
+    cli!("agents", Sessions, Canonical, Read),
     cli!("sessions", Sessions, Canonical, Read),
     // LLM assessment spawns Gemini CLI on the local host via LlmRunner —
     // local-only by design (see PR 4 of GH #94's safety invariants).
@@ -461,6 +462,7 @@ pub fn is_cli_mode_command(name: &str) -> bool {
             | "filter"
             | "tail"
             | "hosts"
+            | "agents"
             | "sessions"
             | "assess"
             | "analysis"

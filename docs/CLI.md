@@ -31,6 +31,20 @@ contract](SETUP.md#10-macos-heartbeat-agent) for lifecycle, capabilities,
 security, migration, retention, recovery, and delivery proof.
 `CORTEX_HEARTBEAT_TOKEN` is ingest; `CORTEX_API_TOKEN` is query-only.
 
+## `cortex agents` (Agent Observatory)
+
+```bash
+cortex agents list [--repository-id ID] [--worktree-id ID] [--branch BRANCH] [--status STATUS] [--tool TOOL] [--host HOST] [--query TEXT] [--since TIME] [--until TIME] [--active-only] [--cursor CURSOR] [--limit N] [--json]
+cortex agents show RUN_KEY [--json]
+cortex agents events RUN_KEY [--kind KIND] [--severity-min 0..7] [--actor-key KEY] [--trace-id HEX] [--query TEXT] [--since TIME] [--until TIME] [--include-payload] [--order asc|desc] [--cursor CURSOR] [--limit N] [--json]
+cortex agents repositories [--host HOST] [--query TEXT] [--active-runs-only] [--include-removed] [--since TIME] [--until TIME] [--cursor CURSOR] [--limit N] [--json]
+cortex agents status [--json]
+cortex agents watch [--after ID] [--repository-id ID] [--worktree-id ID] [--run-key KEY] [--json]
+```
+
+Works in both local SQLite mode and HTTP mode (`--http` / `--server` / `CORTEX_USE_HTTP=1`).
+`watch` uses `GET /api/agent-runs/stream` (SSE) in HTTP mode or the same in-process `StreamHub` locally, emits one compact JSON object per line with `--json`, and exits `0` on `Ctrl-C`.
+
 ## Breaking Command Migration
 
 Version 3.0 intentionally removes the old implementation-shaped top-level CLI

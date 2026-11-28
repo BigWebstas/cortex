@@ -4,6 +4,10 @@ use super::*;
 pub const CLI_CHILDREN: &[(&str, &[&str])] = &[
     ("hosts", &["sources", "silent"]),
     (
+        "agents",
+        &["list", "show", "events", "repositories", "status", "watch"],
+    ),
+    (
         "sessions",
         &[
             "search",
@@ -129,6 +133,7 @@ pub const CLI_ROOTS: &[&str] = &[
     "filter",
     "tail",
     "hosts",
+    "agents",
     "sessions",
     "assess",
     "analysis",

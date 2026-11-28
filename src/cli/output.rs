@@ -1,3 +1,4 @@
+pub(super) mod agents;
 pub(super) mod common;
 pub(super) mod graph;
 pub(super) mod logs;

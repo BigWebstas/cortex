@@ -1,4 +1,4 @@
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 fn serialize_id<S>(value: &i64, serializer: S) -> Result<S::Ok, S::Error>
 where
@@ -14,6 +14,41 @@ where
     match value {
         Some(value) => serializer.serialize_some(&value.to_string()),
         None => serializer.serialize_none(),
+    }
+}
+
+fn deserialize_id<'de, D>(deserializer: D) -> Result<i64, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum RawId {
+        Int(i64),
+        Str(String),
+    }
+
+    match RawId::deserialize(deserializer)? {
+        RawId::Int(v) => Ok(v),
+        RawId::Str(s) => s.parse::<i64>().map_err(serde::de::Error::custom),
+    }
+}
+
+fn deserialize_optional_id<'de, D>(deserializer: D) -> Result<Option<i64>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum RawOptId {
+        Int(i64),
+        Str(String),
+    }
+
+    match Option::<RawOptId>::deserialize(deserializer)? {
+        None => Ok(None),
+        Some(RawOptId::Int(v)) => Ok(Some(v)),
+        Some(RawOptId::Str(s)) => s.parse::<i64>().map(Some).map_err(serde::de::Error::custom),
     }
 }
 #[derive(Debug, Clone, Default, Serialize)]
@@ -84,7 +119,7 @@ pub struct RunTelemetryIdentity {
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ObservatoryRepositoryRow {
-    #[serde(serialize_with = "serialize_id")]
+    #[serde(serialize_with = "serialize_id", deserialize_with = "deserialize_id")]
     pub id: i64,
     pub key: String,
     pub hostname: String,
@@ -98,10 +133,10 @@ pub struct ObservatoryRepositoryRow {
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ObservatoryWorktreeRow {
-    #[serde(serialize_with = "serialize_id")]
+    #[serde(serialize_with = "serialize_id", deserialize_with = "deserialize_id")]
     pub id: i64,
     pub key: String,
-    #[serde(serialize_with = "serialize_id")]
+    #[serde(serialize_with = "serialize_id", deserialize_with = "deserialize_id")]
     pub repository_id: i64,
     pub hostname: String,
     pub path: String,
@@ -127,16 +162,22 @@ pub struct ObservatoryWorktreeRow {
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ObservatoryRunRow {
-    #[serde(serialize_with = "serialize_id")]
+    #[serde(serialize_with = "serialize_id", deserialize_with = "deserialize_id")]
     pub id: i64,
     pub run_key: String,
     pub native_session_id: String,
     pub tool: String,
     pub provider_tool: Option<String>,
     pub hostname: String,
-    #[serde(serialize_with = "serialize_optional_id")]
+    #[serde(
+        serialize_with = "serialize_optional_id",
+        deserialize_with = "deserialize_optional_id"
+    )]
     pub parent_run_id: Option<i64>,
-    #[serde(serialize_with = "serialize_optional_id")]
+    #[serde(
+        serialize_with = "serialize_optional_id",
+        deserialize_with = "deserialize_optional_id"
+    )]
     pub previous_run_id: Option<i64>,
     pub status: String,
     pub status_reason: String,
@@ -145,7 +186,10 @@ pub struct ObservatoryRunRow {
     pub last_activity_at: String,
     pub ended_at: Option<String>,
     pub transcript_path: Option<String>,
-    #[serde(serialize_with = "serialize_optional_id")]
+    #[serde(
+        serialize_with = "serialize_optional_id",
+        deserialize_with = "deserialize_optional_id"
+    )]
     pub primary_worktree_id: Option<i64>,
     pub primary_branch: Option<String>,
     pub start_head_sha: Option<String>,
@@ -156,10 +200,10 @@ pub struct ObservatoryRunRow {
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ObservatoryActorRow {
-    #[serde(serialize_with = "serialize_id")]
+    #[serde(serialize_with = "serialize_id", deserialize_with = "deserialize_id")]
     pub id: i64,
     pub actor_key: String,
-    #[serde(serialize_with = "serialize_id")]
+    #[serde(serialize_with = "serialize_id", deserialize_with = "deserialize_id")]
     pub run_id: i64,
     pub native_actor_id: String,
     pub actor_type: Option<String>,
@@ -172,12 +216,15 @@ pub struct ObservatoryActorRow {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ObservatoryEventRow {
-    #[serde(serialize_with = "serialize_id")]
+    #[serde(serialize_with = "serialize_id", deserialize_with = "deserialize_id")]
     pub id: i64,
     pub event_key: String,
     pub run_key: String,
     pub actor_key: Option<String>,
-    #[serde(serialize_with = "serialize_optional_id")]
+    #[serde(
+        serialize_with = "serialize_optional_id",
+        deserialize_with = "deserialize_optional_id"
+    )]
     pub worktree_id: Option<i64>,
     pub commit_sha: Option<String>,
     pub observed_at: String,
@@ -185,7 +232,10 @@ pub struct ObservatoryEventRow {
     pub kind: String,
     pub source_kind: String,
     pub source_id: String,
-    #[serde(serialize_with = "serialize_optional_id")]
+    #[serde(
+        serialize_with = "serialize_optional_id",
+        deserialize_with = "deserialize_optional_id"
+    )]
     pub source_log_id: Option<i64>,
     pub provider_sequence: Option<i64>,
     pub trace_id: Option<String>,
@@ -198,7 +248,7 @@ pub struct ObservatoryEventRow {
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ObservatorySpanRow {
-    #[serde(serialize_with = "serialize_id")]
+    #[serde(serialize_with = "serialize_id", deserialize_with = "deserialize_id")]
     pub id: i64,
     pub trace_id: String,
     pub span_id: String,
@@ -220,7 +270,7 @@ pub struct ObservatorySpanRow {
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ObservatoryMetricRow {
-    #[serde(serialize_with = "serialize_id")]
+    #[serde(serialize_with = "serialize_id", deserialize_with = "deserialize_id")]
     pub id: i64,
     pub point_key: String,
     pub metric_name: String,

@@ -59,7 +59,7 @@ const SECTIONS: &[(&str, &[&str])] = &[
         "Analytics & Correlation",
         &["analysis", "correlate", "state", "stats", "timeline"],
     ),
-    ("AI Transcripts", &["sessions", "assess"]),
+    ("AI Transcripts", &["agents", "sessions", "assess"]),
     ("Signals & Alerts", &["alerts"]),
     ("Ingestion", &["ingest", "heartbeat"]),
     (
@@ -207,6 +207,18 @@ const CATALOG: &[CommandDoc] = &[
             "cortex sessions mcpincidents [SERVER] [--since TIME] [--limit N] [--json]",
             "cortex sessions mcpinvestigate TARGET [--incident-id ID] [--limit N] [--json]",
             "cortex sessions mcpassess TARGET [--no-llm] [--limit N] [--json]",
+        ],
+    },
+    CommandDoc {
+        name: "agents",
+        summary: "Inspect Agent Observatory runs, events, repositories, status, and live stream",
+        usage: &[
+            "cortex agents list [--repository-id ID] [--worktree-id ID] [--branch BRANCH] [--status STATUS] [--tool TOOL] [--host HOST] [--query TEXT] [--since TIME] [--until TIME] [--active-only] [--cursor CURSOR] [--limit N] [--json]",
+            "cortex agents show RUN_KEY [--json]",
+            "cortex agents events RUN_KEY [--kind KIND] [--severity-min 0..7] [--actor-key KEY] [--trace-id HEX] [--query TEXT] [--since TIME] [--until TIME] [--include-payload] [--order asc|desc] [--cursor CURSOR] [--limit N] [--json]",
+            "cortex agents repositories [--host HOST] [--query TEXT] [--active-runs-only] [--include-removed] [--since TIME] [--until TIME] [--cursor CURSOR] [--limit N] [--json]",
+            "cortex agents status [--json]",
+            "cortex agents watch [--after ID] [--repository-id ID] [--worktree-id ID] [--run-key KEY] [--json]",
         ],
     },
     CommandDoc {

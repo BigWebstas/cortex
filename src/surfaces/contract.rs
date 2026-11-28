@@ -59,7 +59,9 @@ fn cli_mutation(path: &str) -> MutationClass {
             | "graph"
             | "config get"
             | "config list"
-    ) || path.ends_with(" status")
+    ) || path == "agents"
+        || path.starts_with("agents ")
+        || path.ends_with(" status")
         || path.ends_with(" list")
         || path.ends_with(" doctor")
     {
@@ -307,6 +309,9 @@ fn canonical_parity_capability(raw: &str) -> &str {
         "correlate-topic" => "topic-correlate",
         "stats-summary" => "stats",
         "stats-ingestrate" => "ingest-rate",
+        "agents-list" => "agent-runs",
+        "agents-status" => "agent-observatory-status",
+        "agents-repositories" => "repositories",
         other => other,
     }
 }

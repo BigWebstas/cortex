@@ -9,6 +9,7 @@ const PARSER_TOKENS: &[&str] = &[
     "filter",
     "tail",
     "hosts",
+    "agents",
     "sessions",
     "assess",
     "analysis",
