@@ -1,0 +1,246 @@
+{
+  "schema": 1,
+  "nextVersion": "16.4.5",
+  "sourceMapCount": 0,
+  "routes": [
+    {
+      "route": "/app/",
+      "scriptCount": 9,
+      "rawBytes": 619647,
+      "gzipBytes": 191607,
+      "brotliBytes": 166127,
+      "rawKiB": 605.12,
+      "gzipKiB": 187.12,
+      "brotliKiB": 162.23,
+      "maxInitialJsGzipKiB": 250,
+      "withinBudget": true,
+      "markerViolations": [],
+      "chunks": [
+        {
+          "path": "_next/static/chunks/1j-ssnk7brlc8.js",
+          "rawBytes": 29268,
+          "gzipBytes": 7705,
+          "brotliBytes": 6843
+        },
+        {
+          "path": "_next/static/chunks/3ahmahhvnh_2x.js",
+          "rawBytes": 229285,
+          "gzipBytes": 71581,
+          "brotliBytes": 61327
+        },
+        {
+          "path": "_next/static/chunks/0ckrv5a-ieq-1.js",
+          "rawBytes": 170062,
+          "gzipBytes": 46509,
+          "brotliBytes": 39465
+        },
+        {
+          "path": "_next/static/chunks/turbopack-10g9g7--rvsmz.js",
+          "rawBytes": 9978,
+          "gzipBytes": 3912,
+          "brotliBytes": 3487
+        },
+        {
+          "path": "_next/static/chunks/0drweob77191t.js",
+          "rawBytes": 13995,
+          "gzipBytes": 3517,
+          "brotliBytes": 3137
+        },
+        {
+          "path": "_next/static/chunks/08-7_rob5v-td.js",
+          "rawBytes": 12847,
+          "gzipBytes": 5185,
+          "brotliBytes": 4596
+        },
+        {
+          "path": "_next/static/chunks/2wz6_hmk3vj3a.js",
+          "rawBytes": 36258,
+          "gzipBytes": 11873,
+          "brotliBytes": 10453
+        },
+        {
+          "path": "_next/static/chunks/0cz1d0mv5g_q7.js",
+          "rawBytes": 112594,
+          "gzipBytes": 39373,
+          "brotliBytes": 35158
+        },
+        {
+          "path": "_next/static/chunks/19762w8vnyv1e.js",
+          "rawBytes": 5360,
+          "gzipBytes": 1952,
+          "brotliBytes": 1661
+        }
+      ]
+    },
+    {
+      "route": "/app/investigate/",
+      "scriptCount": 11,
+      "rawBytes": 769200,
+      "gzipBytes": 238304,
+      "brotliBytes": 207853,
+      "rawKiB": 751.17,
+      "gzipKiB": 232.72,
+      "brotliKiB": 202.98,
+      "maxInitialJsGzipKiB": 350,
+      "withinBudget": true,
+      "markerViolations": [],
+      "chunks": [
+        {
+          "path": "_next/static/chunks/1j-ssnk7brlc8.js",
+          "rawBytes": 29268,
+          "gzipBytes": 7705,
+          "brotliBytes": 6843
+        },
+        {
+          "path": "_next/static/chunks/3ahmahhvnh_2x.js",
+          "rawBytes": 229285,
+          "gzipBytes": 71581,
+          "brotliBytes": 61327
+        },
+        {
+          "path": "_next/static/chunks/0ckrv5a-ieq-1.js",
+          "rawBytes": 170062,
+          "gzipBytes": 46509,
+          "brotliBytes": 39465
+        },
+        {
+          "path": "_next/static/chunks/turbopack-10g9g7--rvsmz.js",
+          "rawBytes": 9978,
+          "gzipBytes": 3912,
+          "brotliBytes": 3487
+        },
+        {
+          "path": "_next/static/chunks/0drweob77191t.js",
+          "rawBytes": 13995,
+          "gzipBytes": 3517,
+          "brotliBytes": 3137
+        },
+        {
+          "path": "_next/static/chunks/29bgfg-kjyrbo.js",
+          "rawBytes": 18517,
+          "gzipBytes": 6913,
+          "brotliBytes": 6181
+        },
+        {
+          "path": "_next/static/chunks/2wz6_hmk3vj3a.js",
+          "rawBytes": 36258,
+          "gzipBytes": 11873,
+          "brotliBytes": 10453
+        },
+        {
+          "path": "_next/static/chunks/0rdbdza7mwla_.js",
+          "rawBytes": 98544,
+          "gzipBytes": 29869,
+          "brotliBytes": 26668
+        },
+        {
+          "path": "_next/static/chunks/2kdcmaa3d5m5_.js",
+          "rawBytes": 45339,
+          "gzipBytes": 15100,
+          "brotliBytes": 13473
+        },
+        {
+          "path": "_next/static/chunks/0cz1d0mv5g_q7.js",
+          "rawBytes": 112594,
+          "gzipBytes": 39373,
+          "brotliBytes": 35158
+        },
+        {
+          "path": "_next/static/chunks/19762w8vnyv1e.js",
+          "rawBytes": 5360,
+          "gzipBytes": 1952,
+          "brotliBytes": 1661
+        }
+      ]
+    },
+    {
+      "route": "/app/agents/",
+      "scriptCount": 12,
+      "rawBytes": 790327,
+      "gzipBytes": 245043,
+      "brotliBytes": 213301,
+      "rawKiB": 771.8,
+      "gzipKiB": 239.3,
+      "brotliKiB": 208.3,
+      "maxInitialJsGzipKiB": 350,
+      "withinBudget": true,
+      "markerViolations": [],
+      "chunks": [
+        {
+          "path": "_next/static/chunks/1j-ssnk7brlc8.js",
+          "rawBytes": 29268,
+          "gzipBytes": 7705,
+          "brotliBytes": 6843
+        },
+        {
+          "path": "_next/static/chunks/3ahmahhvnh_2x.js",
+          "rawBytes": 229285,
+          "gzipBytes": 71581,
+          "brotliBytes": 61327
+        },
+        {
+          "path": "_next/static/chunks/0ckrv5a-ieq-1.js",
+          "rawBytes": 170062,
+          "gzipBytes": 46509,
+          "brotliBytes": 39465
+        },
+        {
+          "path": "_next/static/chunks/turbopack-10g9g7--rvsmz.js",
+          "rawBytes": 9978,
+          "gzipBytes": 3912,
+          "brotliBytes": 3487
+        },
+        {
+          "path": "_next/static/chunks/0drweob77191t.js",
+          "rawBytes": 13995,
+          "gzipBytes": 3517,
+          "brotliBytes": 3137
+        },
+        {
+          "path": "_next/static/chunks/03jhmq4wlq9md.js",
+          "rawBytes": 215,
+          "gzipBytes": 197,
+          "brotliBytes": 160
+        },
+        {
+          "path": "_next/static/chunks/42oioqx59ug6a.js",
+          "rawBytes": 34025,
+          "gzipBytes": 12104,
+          "brotliBytes": 10928
+        },
+        {
+          "path": "_next/static/chunks/2kdcmaa3d5m5_.js",
+          "rawBytes": 45339,
+          "gzipBytes": 15100,
+          "brotliBytes": 13473
+        },
+        {
+          "path": "_next/static/chunks/3-yrie-tu8l8d.js",
+          "rawBytes": 103948,
+          "gzipBytes": 31220,
+          "brotliBytes": 27209
+        },
+        {
+          "path": "_next/static/chunks/2wz6_hmk3vj3a.js",
+          "rawBytes": 36258,
+          "gzipBytes": 11873,
+          "brotliBytes": 10453
+        },
+        {
+          "path": "_next/static/chunks/0cz1d0mv5g_q7.js",
+          "rawBytes": 112594,
+          "gzipBytes": 39373,
+          "brotliBytes": 35158
+        },
+        {
+          "path": "_next/static/chunks/19762w8vnyv1e.js",
+          "rawBytes": 5360,
+          "gzipBytes": 1952,
+          "brotliBytes": 1661
+        }
+      ]
+    }
+  ],
+  "failures": [],
+  "passed": true
+}

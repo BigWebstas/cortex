@@ -1,5 +1,6 @@
 "use client"
 
+import dynamic from "next/dynamic"
 import { useEffect, useState } from "react"
 
 import { Button } from "@/components/ui/aurora/button"
@@ -30,10 +31,14 @@ import { RunEvidence } from "./run-evidence"
 import { RunGit } from "./run-git"
 import { RunHeader } from "./run-header"
 import { RunList } from "./run-list"
-import { RunTelemetry } from "./run-telemetry"
 import { RunTimeline, TimelineFilters } from "./run-timeline"
 import { RunTranscript } from "./run-transcript"
 import { LoadError } from "./shared"
+
+const RunTelemetry = dynamic(
+  () => import("./run-telemetry").then((mod) => mod.RunTelemetry),
+  { ssr: false, loading: () => <Skeleton className="h-40" /> },
+)
 
 const RUN_TABS = [
   ["timeline", "Timeline"],

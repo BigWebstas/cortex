@@ -1,5 +1,7 @@
 "use client"
 
+import { useMemo } from "react"
+
 import { Button } from "@/components/ui/aurora/button"
 import { DataTable } from "@/components/ui/aurora/data-table"
 import { EmptyState } from "@/components/ui/aurora/empty-state"
@@ -32,8 +34,8 @@ export function RunTelemetry({ runKey }: { runKey: string }) {
     )
     return page
   }, thisRun(runKey))
-  const rows = spanTree(spans.items)
-  const summaries = metricSummaries(metrics.items)
+  const rows = useMemo(() => spanTree(spans.items), [spans.items])
+  const summaries = useMemo(() => metricSummaries(metrics.items), [metrics.items])
 
   return (
     <div className="grid gap-4">
