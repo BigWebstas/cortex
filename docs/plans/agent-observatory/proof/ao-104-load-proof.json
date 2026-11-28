@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "sse_256_clients": {
+    "max_clients": 256,
+    "concurrent_clients": 256,
+    "overflow_client_rejected": true,
+    "events_per_client": 60,
+    "total_frames_delivered": 15360,
+    "active_clients_after_drop": 0,
+    "elapsed_ms": 2093
+  },
+  "sse_slow_client": {
+    "fast_client_frames": 10,
+    "slow_client_reset_event": "observatory.reset",
+    "slow_client_reset_reason": "subscriber_lagged",
+    "slow_client_closed_after_reset": true,
+    "active_clients_after_drop": 0
+  },
+  "git_watcher_overflow": {
+    "channel_capacity": 8,
+    "burst_events_sent": 256,
+    "queued_count": 8,
+    "overflow_signaled_count": 248,
+    "channel_overflow_actions": [
+      "FullReconcile"
+    ],
+    "pending_cap_overflow_actions": [
+      "FullReconcile"
+    ],
+    "pending_repositories_after_reconcile": 0,
+    "discovered_repositories": 5,
+    "discovery_limit": 5,
+    "discovery_limit_warning_emitted": true
+  },
+  "projector_busy_and_shutdown": {
+    "burst_logs_inserted": 120,
+    "expected_runs": 12,
+    "projected_runs": 12,
+    "projected_events": 120,
+    "busy_error_classified_retry_safe": true,
+    "reads_succeeded_while_locked": true,
+    "projector_health_status": "ok",
+    "maintenance_shutdown_clean": true,
+    "runtime_shutdown_clean": true,
+    "shutdown_elapsed_ms": 5,
+    "total_elapsed_ms": 1727
+  }
+}
