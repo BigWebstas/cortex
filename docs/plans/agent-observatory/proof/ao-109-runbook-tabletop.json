@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "starting_schema_version": 43,
+  "upgraded_schema_version": 63,
+  "legacy_log_preserved": true,
+  "projected_runs": 3,
+  "projected_events": 6,
+  "live_overwrite_refused": true,
+  "disable_rollback_enabled_flag": false,
+  "disable_rollback_preserved_runs": 3,
+  "restored_integrity_ok": true,
+  "restored_foreign_key_violations": 0,
+  "restored_logs_count": 7,
+  "restored_runs_count": 3,
+  "restored_events_count": 6
+}
