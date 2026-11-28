@@ -208,7 +208,9 @@ pub async fn run_start(mut options: StartOptions) -> io::Result<StartReport> {
             .filter(|capability| {
                 let value = existing.get(&capability.env_key).or_else(|| {
                     (capability.id == "transcripts")
-                        .then(|| existing.get("CORTEX_AGENT_AI_TRANSCRIPTS"))
+                        .then(|| {
+                            existing.get(crate::heartbeat_agent::AI_TRANSCRIPT_FORWARD_LEGACY_ENV)
+                        })
                         .flatten()
                 });
                 value.is_some_and(|value| {

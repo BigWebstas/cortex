@@ -269,7 +269,18 @@ Cortex indexes local and forwarded transcript data from:
 
 The Antigravity adapter reads only the narrow redacted JSONL projections above; it does not scan conversation databases or other brain artifacts. The scanner supports incremental checkpoints, parse-error records, bounded chunks, broad-path rejection, and safe recovery from changed files. It extracts normalized transcript rows plus dedicated skill, MCP tool-call, and hook events where those lanes are represented by the provider schema, and reports unsupported lanes honestly.
 
-A satellite agent can send already-parsed records to `POST /v1/ai-transcripts`, which prevents transcript collection from depending on the database living on the same host as the AI client.
+A satellite agent can send already-parsed records to `POST /v1/ai-transcripts` (enabled on host agents with `CORTEX_AGENT_AI_TRANSCRIPT_FORWARD=true`), which prevents transcript collection from depending on the database living on the same host as the AI client.
+
+### Agent Observatory
+
+Agent Observatory projects canonical AI transcripts, tool/hook/skill/LLM events, OTLP logs/traces/metrics, and bounded local Git repository/worktree topology into rebuildable SQLite projections. Operators can inspect live and historical runs across four surfaces:
+
+- **Browser workspace (`/app/agents/`)**: embedded Next.js + Aurora static export served by `src/web_app.rs` with strict hash-pinned CSP, zero external runtime requests, memory-only bearer auth, virtualized timelines, and on-demand telemetry views.
+- **CLI (`cortex agents`)**: `list`, `show`, `events`, `repositories`, `status`, and `watch` (SSE in HTTP mode or in-process `StreamHub` locally, with `--json` NDJSON output).
+- **MCP (`cortex` tool)**: read-only `agent_runs`, `agent_run`, `agent_run_events`, `repository_runs`, and `agent_observatory_status` actions under `cortex:read`.
+- **REST & Admin API**: cursor-paged `/api/agent-observatory/*` (plus `/api/agent-runs*` compatibility aliases), resumable SSE `GET /api/agent-runs/stream`, status `GET /api/agent-observatory/status`, and `X-Cortex-Admin-Token`-gated single-flight `POST /api/agent-observatory/reconcile` and `/api/agent-observatory/backfill*` jobs.
+
+See [docs/CONFIG.md](docs/CONFIG.md), [docs/api.md](docs/api.md), [docs/CLI.md](docs/CLI.md), and [docs/SECURITY.md](docs/SECURITY.md) for configuration, privacy defaults, retention, and auth boundaries.
 
 ### Shell and agent activity
 

@@ -382,15 +382,19 @@ pub fn evaluate_observatory_doctor(
             SetupStatus::Ok => ("transcript_forward_env", None),
             SetupStatus::Warn => (
                 "legacy_transcript_forward_env",
-                Some(
-                    "Replace CORTEX_AGENT_AI_TRANSCRIPTS with CORTEX_AGENT_AI_TRANSCRIPT_FORWARD in .env (remote forwarding only; local session ingestion is unaffected)".to_string(),
-                ),
+                Some(format!(
+                    "Replace {} with {} in .env (remote forwarding only; local session ingestion is unaffected)",
+                    crate::heartbeat_agent::AI_TRANSCRIPT_FORWARD_LEGACY_ENV,
+                    crate::heartbeat_agent::AI_TRANSCRIPT_FORWARD_ENV,
+                )),
             ),
             SetupStatus::Error => (
                 "conflicting_transcript_forward_env",
-                Some(
-                    "Resolve conflicting CORTEX_AGENT_AI_TRANSCRIPTS vs CORTEX_AGENT_AI_TRANSCRIPT_FORWARD values in .env (remote forwarding only; local session ingestion is unaffected)".to_string(),
-                ),
+                Some(format!(
+                    "Resolve conflicting {} vs {} values in .env (remote forwarding only; local session ingestion is unaffected)",
+                    crate::heartbeat_agent::AI_TRANSCRIPT_FORWARD_LEGACY_ENV,
+                    crate::heartbeat_agent::AI_TRANSCRIPT_FORWARD_ENV,
+                )),
             ),
             SetupStatus::Skipped => ("transcript_forward_env", None),
         };

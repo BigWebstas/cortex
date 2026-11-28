@@ -25,12 +25,15 @@ if result.returncode not in (0, 1):
     raise SystemExit(result.returncode)
 
 doc_paths = {
+    "docs/CONFIG.md",
+    "docs/SETUP.md",
     "docs/contracts/agent-observatory.md",
     "docs/plans/2026-07-31-agent-observatory-implementation.md",
     "docs/plans/agent-observatory/01a-transcript-forward-env-rename.md",
     "docs/plans/agent-observatory/06-production-hardening-and-docs.md",
     "docs/plans/agent-observatory/proof/PROOF.md",
     "docs/research/2026-07-31-agent-observatory.md",
+    "docs/runbooks/agent-observatory.md",
     "docs/specs/agent-observatory.md",
 }
 
@@ -44,6 +47,8 @@ def allowed(path: str, line: str) -> bool:
         ) is not None
     if path in {
         "src/agent_deploy_tests.rs",
+        "src/docs_tests.rs",
+        "src/doctor/observatory_tests.rs",
         "src/heartbeat_agent_tests.rs",
         "src/setup/doctor_tests.rs",
         "src/setup/doctor_transcript_forward_tests.rs",

@@ -81,7 +81,7 @@ Migration 63 installs this derived host-attribution schema without rewriting raw
 
 ## Runtime maintenance
 
-`RuntimeCore::spawn_maintenance_tasks` wires retention, storage enforcement, error detection, inventory work, projection refresh, session/timeline rollups, planner optimization, and managed file tails. Listener and agent streams have their own supervision/retry behavior. Check the implementation and [CONFIG.md](CONFIG.md) for each cadence rather than assuming all background work shares one interval.
+`RuntimeCore::spawn_maintenance_tasks` wires retention (including Agent Observatory 7-step detail/topology retention), storage enforcement (including the isolated 25% Observatory detail budget), error detection, inventory work, Agent Observatory projector and bounded Git reconciler, projection refresh, session/timeline rollups, planner optimization, and managed file tails. Listener and agent streams have their own supervision/retry behavior. Check the implementation and [CONFIG.md](CONFIG.md) for each cadence rather than assuming all background work shares one interval.
 
 Inventory cache refresh and inventory graph projection are separate controls. `CORTEX_INVENTORY_GRAPH_PROJECTION_ENABLED` is opt-in, and `CORTEX_GRAPH_REFRESH_INTERVAL_SECS=0` disables scheduled graph refresh. CLI-driven rebuilds remain distinct.
 
@@ -89,4 +89,4 @@ Retention aging, logical DB-size cleanup, and low-free-disk write blocking are s
 
 ## Implementation versus design history
 
-The repo contains Agent Observatory backend/storage/contract and browser implementation. Dated design and implementation plans describe intent at the time they were written; their task counts are not a statement that all planned scope is complete. Evaluate specific capabilities against source, tests, and current contracts.
+Agent Observatory backend projection, Git topology observation, OTLP HTTP/protobuf logs/traces/metrics, REST/MCP/CLI surfaces, diagnostics, and the embedded Next.js/Aurora browser workspace (`/app/agents/`) are implemented and verified in this repository. Dated design and implementation plans remain archived for rationale and proof history; evaluate current contracts against source, tests, and the active guides.

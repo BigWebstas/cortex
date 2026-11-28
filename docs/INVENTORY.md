@@ -28,12 +28,12 @@ contracts below.
 | `design/agent-observatory-ui.md` | Complete static Next.js and Aurora registry UI design |
 | `specs/agent-observatory.md` | Normative product and production requirements |
 | `contracts/agent-observatory.md` | Identity, API, streaming, OTLP, configuration, storage, and security contract |
-| `contracts/agent-observatory.sql` | Planned additive schema versions 44-47 |
+| `contracts/agent-observatory.sql` | Additive Agent Observatory schema implemented in migrations 44-54 (current schema version 63) |
 | `contracts/agent-observatory.schema.json` | JSON Schema definitions |
-| `contracts/agent-observatory.openapi.json` | Proposed REST/OpenAPI surface |
-| `contracts/agent-observatory-types.rs` | Rust contract declarations; intended to be compile-checked once wired into CI (not currently referenced by any Cargo target, build.rs, or CI step) |
-| `contracts/agent-observatory-types.ts` | Type-checked TypeScript declarations |
-| `contracts/agent-observatory-aurora-lock.example.json` | Pinned Aurora source and generated-file lock contract |
+| `contracts/agent-observatory.openapi.json` | Implemented REST/OpenAPI surface |
+| `contracts/agent-observatory-types.rs` | Rust contract declarations verified by `scripts/check-agent-observatory-contracts.sh` |
+| `contracts/agent-observatory-types.ts` | Type-checked TypeScript declarations consumed by `web/` |
+| `contracts/agent-observatory-aurora-lock.example.json` | Pinned Aurora source and generated-file lock contract (`web/aurora.lock.json`) |
 | `plans/2026-07-31-agent-observatory-implementation.md` | 116-task TDD implementation index and phase gates, including the transcript-forward env compatibility track |
 
 Runtime MCP actions, routes, commands, variables, ports, and dependencies below
@@ -44,18 +44,6 @@ are the authoritative current inventory.
 The runtime now exposes authenticated `GET /api/capabilities`,
 `GET /api/sessions/rendered`, `GET /api/streams/logs`, and
 `GET /api/streams/sessions`. Rendered session pages normalize semantic event
-kinds, redaction annotations, and parse warnings over a durable ascending
-`logs.id` cursor. Polls are bounded to 200 events and 256 KiB with an explicit
-2-second retry hint. Native log and session streams use principal- and
-filter-bound durable row-ID cursors, `Last-Event-ID` resume, typed retention
-gap/expiry/overload termination, and bounded replay batches;
-durable resumable SSE is owned by the separate streaming delivery slice.
-
-## Palette session contract
-
-The runtime now exposes authenticated `GET /api/capabilities`,
-`GET /api/sessions/rendered`, `GET /api/streams/logs`,
-and `GET /api/streams/sessions`. Rendered session pages normalize semantic event
 kinds, redaction annotations, and parse warnings over a durable ascending
 `logs.id` cursor. Polls are bounded to 200 events and 256 KiB with an explicit
 2-second retry hint. Native log and session streams use principal- and

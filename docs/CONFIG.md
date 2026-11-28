@@ -286,7 +286,23 @@ The plain JSON API is **always on**: it is mounted under `/api/*` on the same HT
 | Variable | Required | Default | Sensitive | Description |
 | --- | --- | --- | --- | --- |
 | `CORTEX_API_TOKEN` | yes | (none) | **yes** | Bearer token for `/api/*` routes — required at startup |
-| `CORTEX_API_ADMIN_TOKEN` | for REST admin mutations | (none) | **yes** | Extra token sent as `X-Cortex-Admin-Token` for admin REST mutations, including `/api/file-tails`, `/api/sessions/prune-checkpoints`, `/api/db/integrity/background`, `/api/db/checkpoint`, `/api/db/vacuum`, and `/api/db/backup`. The normal API bearer is still required. |
+| `CORTEX_API_ADMIN_TOKEN` | for REST admin mutations | (none) | **yes** | Extra token sent as `X-Cortex-Admin-Token` for admin REST mutations, including `/api/file-tails`, `/api/sessions/prune-checkpoints`, `/api/db/integrity/background`, `/api/db/checkpoint`, `/api/db/vacuum`, `/api/db/backup`, `/api/agent-observatory/reconcile`, and `/api/agent-observatory/backfill*`. The normal API bearer is still required. |
+
+### Agent Observatory (`[agent_observatory]`)
+
+Agent Observatory projects canonical AI transcripts, tool/hook/skill/LLM events, OTLP spans/metrics, and local Git repository/worktree topology into rebuildable SQLite projections, surfaced via `/app/agents/`, REST `/api/agent-observatory/*` (and `/api/agent-runs*` compatibility aliases), MCP (`agent_runs`, `agent_run`, `agent_run_events`, `repository_runs`, `agent_observatory_status`), and CLI (`cortex agents`).
+
+Key `config.toml` sections (defaults shown in [contracts/agent-observatory.md](contracts/agent-observatory.md)):
+
+- `[agent_observatory]`: `enabled` (default `false`), `projector_poll_ms` (`500`), `projector_page_rows` (`500`), `projector_page_bytes` (`4194304`), `active_window_secs` (`15`), `stale_after_secs` (`300`), `abandoned_after_secs` (`86400`).
+- `[agent_observatory.git]`: `enabled`, `roots`, `max_depth` (`3`), `max_repositories` (`120`), `reconcile_interval_secs` (`60`), `debounce_ms` (`500`), `command_timeout_ms` (`5000`), `max_commits_per_transition` (`500`), `store_changed_paths`, `store_author_name`, `store_author_email_hash`.
+- `[agent_observatory.stream]`: `outbox_retention_secs` (`86400`), `replay_limit` (`1000`), `client_queue` (`256`), `max_clients` (`256`), `keepalive_secs` (`15`), `max_event_bytes` (`65536`).
+- `[agent_observatory.privacy]`: `include_prompt_content` (`false`), `include_tool_content` (`false`), `include_command_content` (`true`, secret-scrubbed), `include_paths` (`true`), `include_user_identity` (`false`), `hash_email` (`true`).
+- `[agent_observatory.retention]`: `events_days` (`90`), `spans_days` (`30`), `metrics_days` (`30`), `repository_observations_days` (`90`), `removed_worktrees_days` (`365`).
+
+**Detail storage budget isolation:** Agent Observatory detail tables (`agent_stream_outbox`, `otel_metric_points`, `otel_spans`, `agent_run_events`, `repository_observations`) are budgeted at 25% of `storage.max_db_size_mb`. Breaching the detail budget pauses projector cursor advances (`status=degraded`, zero silent loss) and applies OTLP trace/metric backpressure without blocking canonical log ingestion.
+
+**Remote transcript-forwarding env rename (`CORTEX_AGENT_AI_TRANSCRIPT_FORWARD`):** Host-agent remote forwarding uses `CORTEX_AGENT_AI_TRANSCRIPT_FORWARD=true`. This flag controls only the heartbeat agent's remote HTTP forwarding loop and does not affect local `cortex sessions watch` or local SQLite ingestion. The deprecated legacy alias `CORTEX_AGENT_AI_TRANSCRIPTS` remains accepted with a startup warning throughout Cortex 3.x (`cortex doctor` reports migration status read-only; explicit `--fix --yes` migrates it safely) and is scheduled for removal in Cortex 4.0.
 
 ### Shared LLM selection (`CORTEX_LLM`)
 

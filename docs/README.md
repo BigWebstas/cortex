@@ -37,9 +37,9 @@ Start with the [project overview](../README.md), canonical [AGENTS.md](../AGENTS
 
 ## Agent Observatory
 
-Current implementation areas include `src/agent_observatory*`, `src/app/agent_observatory*`, `src/db/agent_observatory*`, `src/git_observer*`, `src/web_app.rs`, and `web/`. Begin with [architecture.md](architecture.md) and the [agent protocol contract](contracts/agent-protocol.md).
+Agent Observatory is implemented across backend projection and Git observation (`src/agent_observatory*`, `src/app/agent_observatory*`, `src/db/agent_observatory*`, `src/git_observer*`), OTLP HTTP/protobuf logs/traces/metrics (`src/otlp*`), REST/MCP/CLI surfaces (`cortex agents`), diagnostics (`cortex doctor`), and the embedded Next.js/Aurora browser workspace (`web/`, served by `src/web_app.rs` at `/app/agents/`). Start with [architecture.md](architecture.md), [CONFIG.md](CONFIG.md), [api.md](api.md), and [CLI.md](CLI.md).
 
-The original [research ledger](research/2026-07-31-agent-observatory.md), [architecture design](design/agent-observatory-architecture.md), [UI design](design/agent-observatory-ui.md), [specification](specs/agent-observatory.md), [contract](contracts/agent-observatory.md), and [implementation plan](plans/2026-07-31-agent-observatory-implementation.md) preserve proposal history. Their original task lists do not prove that all planned capabilities shipped, nor should the whole feature still be described as only a proposal when source exists.
+The original [research ledger](research/2026-07-31-agent-observatory.md), [architecture design](design/agent-observatory-architecture.md), [UI design](design/agent-observatory-ui.md), [specification](specs/agent-observatory.md), [contract](contracts/agent-observatory.md), and [implementation plan](plans/2026-07-31-agent-observatory-implementation.md) preserve design rationale and verification history alongside [proof/PROOF.md](plans/agent-observatory/proof/PROOF.md).
 
 ## Historical material
 

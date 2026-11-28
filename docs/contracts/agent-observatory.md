@@ -515,7 +515,7 @@ File ownership and restrictive permissions must be preserved. A second doctor ru
 
 ## 11. CLI contract
 
-Planned commands:
+Implemented commands:
 
 ```text
 cortex agents list [filters] [--json]
