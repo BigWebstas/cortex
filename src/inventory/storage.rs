@@ -69,6 +69,14 @@ impl RefreshLock {
     }
 }
 
+impl Drop for RefreshLock {
+    fn drop(&mut self) {
+        // Closing the handle is not enough: a child process spawned elsewhere
+        // can briefly share it before exec, which would keep the lock held.
+        let _ = self._file.unlock();
+    }
+}
+
 pub fn write_json_private<T: Serialize>(path: &Path, value: &T) -> Result<()> {
     let body = serde_json::to_string_pretty(value)?;
     write_private_atomic(path, body.as_bytes())
