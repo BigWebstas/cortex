@@ -19,7 +19,7 @@ export default function CortexAppPage() {
         </CardContent>
       </Card>
 
-      <section className="grid grid-cols-1 gap-3.5 md:grid-cols-2" aria-label="Available workspaces">
+      <section className="grid grid-cols-1 gap-3.5 md:grid-cols-3" aria-label="Available workspaces">
         <Card>
           <CardContent className="p-5 grid gap-3 content-between h-full">
             <div className="grid gap-1.5">
@@ -54,6 +54,26 @@ export default function CortexAppPage() {
               <Button variant="neutral" asChild>
                 <Link className="no-underline" href="/agents/">
                   Open Agent Observatory
+                </Link>
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="p-5 grid gap-3 content-between h-full">
+            <div className="grid gap-1.5">
+              <Badge tone="warn">Triage</Badge>
+              <h2 className="m-0 text-lg font-bold">Unacknowledged Errors</h2>
+              <p className="m-0 text-[13px] text-[var(--aurora-text-muted)]">
+                Review recurring error and warning signatures, and acknowledge the ones already
+                handled.
+              </p>
+            </div>
+            <div>
+              <Button variant="neutral" asChild>
+                <Link className="no-underline" href="/errors/">
+                  Open Errors
                 </Link>
               </Button>
             </div>
