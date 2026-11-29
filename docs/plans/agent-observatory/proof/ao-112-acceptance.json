@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "passed": true,
+  "binary_version": "cortex 3.18.1",
+  "starting_schema_version": 43,
+  "upgraded_schema_version": 63,
+  "legacy_logs_preserved": 1,
+  "git_repository": "ao112-repo",
+  "git_worktree_count": 2,
+  "exact_commits_verified": 2,
+  "run_event_kinds": [
+    "hook",
+    "mcp",
+    "otlp_metric",
+    "otlp_span",
+    "transcript"
+  ],
+  "otlp_spans_ingested": 1,
+  "otlp_metrics_ingested": 1,
+  "browser_real_no_mocks": {
+    "connected": true,
+    "live_sse_append_observed": true,
+    "telemetry_tab_verified": true,
+    "csp_violations": 0,
+    "console_errors": 0,
+    "page_errors": 0,
+    "external_requests": 0
+  },
+  "stream_reconnect_replayed": true,
+  "stream_cursor_expiry_reset_observed": true,
+  "backup_verified": true,
+  "restored_integrity": [
+    "ok"
+  ],
+  "restored_foreign_key_violations": 0,
+  "restored_counts": {
+    "runs": 1,
+    "events": 11,
+    "spans": 1,
+    "metrics": 1
+  },
+  "release_status": {
+    "schema_version": 63,
+    "projection_version": 1,
+    "web": {
+      "embedded": true,
+      "source_revision": "workspace",
+      "aurora_revision": "19e87c6b26dd32eb3be3db4d8b6fb32c99cd1d6d",
+      "next_version": "16.4.5",
+      "asset_count": 51
+    },
+    "observatory_doctor_error_count": 0,
+    "observatory_doctor_checks": {
+      "agent_observatory_enabled": "ok",
+      "schema_projection_version": "ok",
+      "projector_lag": "ok",
+      "git_observer": "ok",
+      "otlp_signals": "ok",
+      "stream_bounds": "ok",
+      "web_bundle": "ok",
+      "transcript_forward_env": "ok"
+    }
+  }
+}

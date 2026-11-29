@@ -159,6 +159,30 @@ JSON
     exit 1
   fi
   echo "[PASS] negative fixture 3: Aurora hash mismatch rejected"
+
+  # Fixture 4: intermediate command failure inside run_stage must fail closed.
+  if bash -c '
+    set -euo pipefail
+    PROOF_DIR="$1"
+    run_stage() {
+      local name="$1"; shift
+      local log_file="${PROOF_DIR}/${name}.log"
+      ( set -euo pipefail; "$@" ) 2>&1 | tee "$log_file"
+    }
+    failing_mid_stage() {
+      false
+      echo "should-never-run"
+    }
+    run_stage mid-fail failing_mid_stage
+  ' _ "$tmp_dir" >/dev/null 2>&1; then
+    echo "FAIL: intermediate command failure inside run_stage was not rejected" >&2
+    exit 1
+  fi
+  if grep -q "should-never-run" "$tmp_dir/mid-fail.log" 2>/dev/null; then
+    echo "FAIL: run_stage continued past failing intermediate command" >&2
+    exit 1
+  fi
+  echo "[PASS] negative fixture 4: run_stage intermediate failure aborts closed"
   echo "All AO-111 negative-detection self-tests passed."
   exit 0
 fi
@@ -169,17 +193,26 @@ export CARGO_PROFILE_DEV_DEBUG="${CARGO_PROFILE_DEV_DEBUG:-0}"
 export CARGO_PROFILE_TEST_DEBUG="${CARGO_PROFILE_TEST_DEBUG:-0}"
 export CARGO_INCREMENTAL="${CARGO_INCREMENTAL:-0}"
 
+CURRENT_STAGE=""
+CURRENT_STAGE_LOG=""
+on_stage_err() {
+  if [[ -n "$CURRENT_STAGE" ]]; then
+    echo "=== [FAIL ${CURRENT_STAGE}] (see ${CURRENT_STAGE_LOG}) ===" >&2
+  fi
+}
+trap on_stage_err ERR
+
 run_stage() {
   local name="$1"
   shift
   local log_file="${PROOF_DIR}/${name}.log"
+  CURRENT_STAGE="$name"
+  CURRENT_STAGE_LOG="$log_file"
   echo "=== [STAGE ${name}] ==="
-  if "$@" 2>&1 | tee "$log_file"; then
-    echo "=== [PASS ${name}] ==="
-  else
-    echo "=== [FAIL ${name}] (see ${log_file}) ===" >&2
-    exit 1
-  fi
+  ( set -euo pipefail; "$@" ) 2>&1 | tee "$log_file"
+  echo "=== [PASS ${name}] ==="
+  CURRENT_STAGE=""
+  CURRENT_STAGE_LOG=""
 }
 
 stage_web() {
@@ -216,10 +249,20 @@ stage_clippy_and_deny() {
 }
 
 stage_rust_tests() {
-  env -u CORTEX_API_TOKEN -u NO_AUTH cargo test --workspace --all-features --locked
+  if command -v cargo-nextest >/dev/null 2>&1; then
+    env -u CORTEX_API_TOKEN -u NO_AUTH cargo nextest run --workspace --all-features --locked
+    env -u CORTEX_API_TOKEN -u NO_AUTH cargo test --workspace --doc --all-features --locked
+  else
+    # Plain `cargo test` shares one process across tests; run single-threaded so
+    # tests that mutate process-global env vars or atomics cannot race.
+    env -u CORTEX_API_TOKEN -u NO_AUTH cargo test --workspace --all-features --locked -- --test-threads=1
+  fi
 }
 
 stage_playwright() {
+  # Pre-build the default-features lib test binary used by web/playwright.config.ts
+  # so Playwright's 180s webServer startup budget never races a cold Cargo compile.
+  env -u CORTEX_API_TOKEN -u NO_AUTH cargo test --lib --locked --no-run
   run_pnpm test:e2e
 }
 
@@ -239,26 +282,41 @@ stage_release_smoke() {
   env -u CORTEX_API_TOKEN -u NO_AUTH -u CORTEX_USE_HTTP CORTEX_DB_PATH="$smoke_db" \
     "$bin" db status --json | tee "${PROOF_DIR}/release-db-status.json"
   env -u CORTEX_API_TOKEN -u NO_AUTH -u CORTEX_USE_HTTP CORTEX_DB_PATH="$smoke_db" \
+    CORTEX_AGENT_OBSERVATORY_ENABLED=true \
     "$bin" agents status --json | tee "${PROOF_DIR}/release-agents-status.json"
+  # `cortex doctor` exits non-zero when host-level Docker/systemd deployment is absent
+  # (expected in a clean-room temp DB smoke); assert observatory + schema health strictly below.
+  local doctor_rc=0
   env -u CORTEX_API_TOKEN -u NO_AUTH -u CORTEX_USE_HTTP CORTEX_DB_PATH="$smoke_db" \
-    "$bin" doctor --json | tee "${PROOF_DIR}/release-doctor.json"
+    CORTEX_AGENT_OBSERVATORY_ENABLED=true \
+    "$bin" doctor --json > "${PROOF_DIR}/release-doctor.json" || doctor_rc=$?
+  test -s "${PROOF_DIR}/release-doctor.json"
 
   sqlite3 "$smoke_db" "PRAGMA integrity_check; PRAGMA foreign_key_check;" | tee "${PROOF_DIR}/release-sqlite-integrity.txt"
-  python3 - "${PROOF_DIR}/release-agents-status.json" "${PROOF_DIR}/release-sqlite-integrity.txt" <<'PY'
+  python3 - "${PROOF_DIR}/release-agents-status.json" "${PROOF_DIR}/release-doctor.json" "${PROOF_DIR}/release-sqlite-integrity.txt" <<'PY'
 import json, pathlib, sys
 status = json.loads(pathlib.Path(sys.argv[1]).read_text())
-integrity = pathlib.Path(sys.argv[2]).read_text().strip().splitlines()
+doctor = json.loads(pathlib.Path(sys.argv[2]).read_text())
+integrity = pathlib.Path(sys.argv[3]).read_text().strip().splitlines()
+assert status["enabled"] is True, f"expected enabled observatory status: {status}"
 assert status["web"]["embedded"] is True, f"expected embedded web bundle: {status}"
 assert status["web"]["source_revision"], "missing source_revision"
 assert status["web"]["aurora_revision"], "missing aurora_revision"
 assert status["web"]["next_version"], "missing next_version"
 assert int(status["schema_version"]) >= 54, f"unexpected schema_version: {status['schema_version']}"
 assert int(status["projection_version"]) >= 1, f"unexpected projection_version: {status['projection_version']}"
+obs = doctor["observatory"]
+assert obs["error_count"] == 0 and obs["error"] is None, f"observatory doctor errors: {obs}"
+checks = {c["code"]: c["status"] for c in obs["checks"]}
+for required in ("schema_projection_version", "projector_lag", "otlp_signals", "stream_bounds", "web_bundle"):
+    assert checks.get(required) == "ok", f"expected doctor observatory.{required} == ok, got {checks}"
+assert doctor["ai"]["schema_current"] is True, f"expected doctor ai.schema_current == True: {doctor['ai']}"
 assert integrity == ["ok"], f"unexpected integrity output: {integrity}"
 print("Release smoke verified:", json.dumps({
     "schema_version": status["schema_version"],
     "projection_version": status["projection_version"],
     "web": status["web"],
+    "observatory_doctor_checks": checks,
 }))
 PY
 }

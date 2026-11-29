@@ -875,3 +875,53 @@ commit/worktree SHA: `feat/observatory-hardening` (pre-commit proof)
 RED: no single canonical clean-room verification script existed; negative fixtures in `--self-test-negative` proved stale `cortex-assets.json` ETags, `.map` source-map entries, and corrupted Aurora lock hashes fail closed with non-zero exit codes
 GREEN: added `scripts/verify-agent-observatory-release.sh` and wired `just verify-agent-observatory-release` in `Justfile`, executing all 6 staged release gates (`01-web-install-and-audit`, `02-repo-and-docs-gates`, `03-rust-clippy-and-deny`, `04-rust-tests`, `05-playwright-e2e`, `06-release-build-and-smoke` with embedded bundle + `db status`/`agents status`/`doctor`/`PRAGMA integrity_check`) and emitting structured proof logs and `summary.json` under `docs/plans/agent-observatory/proof/release-verify/`
 PROOF: `bash -n scripts/verify-agent-observatory-release.sh` and `bash scripts/verify-agent-observatory-release.sh --self-test-negative` (3/3 negative fixtures rejected cleanly); full end-to-end exit-0 execution recorded under AO-112 below
+
+
+## AO-112 Final production acceptance and legacy cleanup
+commit/worktree SHA: `3fe84a60` (pre-AO-112 commit baseline on `main`; AO-112 fixes + final proof bundle appended)
+RED:
+- Running `scripts/verify-agent-observatory-release.sh` in a clean worktree exposed four real verification defects:
+  1. `run_stage` invoked `"$@"` inside an `if ... | tee` condition, which suppressed bash `set -e` for intermediate commands within multi-command stages (could mask an earlier failure if the final command exited 0).
+  2. `stage_rust_tests` ran plain `cargo test --workspace` multi-threaded when `cargo-nextest` was absent, allowing concurrent tests mutating process-global env vars/atomics (`DISCOVERY_WORKERS_IN_FLIGHT`, `CORTEX_HEARTBEAT_TOKEN`) to race.
+  3. `stage_playwright` launched `playwright test` before compiling the default-features lib test binary, causing a cold compile to exceed Playwright's 180s `webServer` startup timeout.
+  4. `stage_release_smoke` did not enable `CORTEX_AGENT_OBSERVATORY_ENABLED=true` or validate `doctor --json`'s `observatory.error_count == 0` separately from absent host Docker/systemd checks in a clean-room temp environment.
+- Additionally, local Arch Rust `1.100.0` flagged 3 deprecated `AtomicU64::fetch_update` calls in `src/observability.rs` and `clippy::result_large_err` (504 bytes) on `IngestTx::send` in `src/ingest.rs`.
+- Legacy/orphan audit greps across active code, docs, deploy templates, plugins, and scripts found **0** remaining `static_app`/`web/investigate` legacy references, **0** deferred `/v1/traces` or `/v1/metrics` 404 claims, and **0** `TODO`/`FIXME`/`PLACEHOLDER` markers in Agent Observatory Rust or web sources.
+
+GREEN:
+- Fixed `scripts/verify-agent-observatory-release.sh`:
+  - `run_stage` now executes `( set -euo pipefail; "$@" ) 2>&1 | tee "$log_file"` with an `ERR` trap (added negative fixture 4 in `--self-test-negative` proving intermediate failures abort closed; 4/4 negative fixtures pass).
+  - `stage_rust_tests` uses `cargo nextest run` + `cargo test --doc` when `cargo-nextest` is installed, and falls back to `cargo test --workspace --all-features --locked -- --test-threads=1` otherwise.
+  - `stage_playwright` pre-builds `cargo test --lib --locked --no-run` before `pnpm test:e2e`.
+  - `stage_release_smoke` enables `CORTEX_AGENT_OBSERVATORY_ENABLED=true` and strictly asserts `doctor["observatory"]["error_count"] == 0`, all required Observatory doctor checks `ok`, `ai.schema_current == True`, embedded web metadata, and `PRAGMA integrity_check == ["ok"]`.
+- Made `src/observability.rs` (via `saturating_dec` CAS helper) and `src/ingest.rs` (boxed `SendError<IngestEnvelope>`) warning-free under both pinned Rust `1.97.1` and local Rust `1.100.0`.
+
+PROOF (Final Production Proof Bundle — Gates G0–G8):
+- **Revisions & versions:**
+  - Cortex version: `3.18.1` (baseline `main` commit `3fe84a60`, hosted CI run `46221865788` green across all required jobs including `Dependency Check (cargo-deny)` and `Live PR Smoke`)
+  - Aurora SHA: `19e87c6b26dd32eb3be3db4d8b6fb32c99cd1d6d` (`node web/scripts/audit-aurora.mjs`: 0 exceptions)
+  - Next.js / React: `16.4.5` / `19.2.7` (`web/out/cortex-assets.json`: 51 embedded assets, 0 `.map` source maps)
+  - Schema version: `63` (additive upgrade verified from schema `43` -> `63`, target `>= 48`)
+  - Projection version: `1` (0 mismatched runs)
+- **Tasks complete:** `116 / 116` (`AO-001`–`AO-112` + `ENV-001`–`ENV-004`)
+- **Tests by tier and count:**
+  - Frontend lint/typecheck/unit (`pnpm --dir web lint`, `typecheck`, `test`): `15` files, `129 passed`, `0 failed`
+  - Repository/docs/hygiene gates (`check-rust-module-size.sh --limit 500`, `check-agent-memory-symlinks.sh`, `validate-transcript-forward-env-rename.sh` 53/53 approved, `test-validate-transcript-forward-env-rename.sh`, `generate-docs.py --check`, `check-public-identity.sh`, `cargo fmt --all -- --check`, `git diff --check`): all passed
+  - Clippy (`cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`): passed (0 warnings)
+  - Rust workspace tests (`cargo test --workspace --all-features --locked -- --test-threads=1`): **4,030 passed, 0 failed, 6 ignored** (`cortex --lib`: 3,385; `cortex --bin`: 556; 15 integration suites: 60; `xtask`: 29; doc-tests: 0)
+  - Playwright E2E (`pnpm --dir web test:e2e`, `chromium-desktop` + `chromium-mobile` Pixel 7 against Rust `web_app` router): **86 passed, 0 failed** (0 axe violations, 200% zoom 0px overflow, `prefers-reduced-motion: reduce`, 0 CSP violations + active inline-script canary proof, 0 external requests, header-only bearer auth)
+  - Release build + smoke (`CORTEX_REQUIRE_WEB_BUNDLE=1 cargo build --release --locked` + `db status`/`agents status`/`doctor`/`PRAGMA integrity_check; PRAGMA foreign_key_check`): passed (`web.embedded == true`, `asset_count == 51`, `observatory.error_count == 0`, integrity `["ok"]`)
+  - Real-binary + real-browser acceptance (zero `page.route` mocking, archived at `docs/plans/agent-observatory/proof/ao-112-acceptance.json`): compiled release binary upgraded schema `43` -> `63` preserving legacy log, discovered temp Git repo + linked worktree + 2 exact commits, correlated 5 event kinds (`hook`, `mcp`, `otlp_metric`, `otlp_span`, `transcript`) from Claude transcript + real OTLP HTTP/protobuf `/v1/logs`, `/v1/traces`, `/v1/metrics` into one run, rendered `/app/agents/` + Telemetry tab + live appended SSE event without reload in headless Chromium with 0 CSP/console/page/external-request errors, verified `Last-Event-ID` replay and `observatory.reset` on expired cursor, and verified WAL-safe `cortex db backup` + clean-handle restore (`PRAGMA integrity_check == ["ok"]`, 0 FK violations, exact counts preserved).
+- **Performance & load against budgets:**
+  - 1M-row DB (`docs/plans/agent-observatory/proof/ao-103-benchmark.json`): `run_list` p95 `1.89 ms` (budget `<= 150 ms`), `event_page` p95 `3.70 ms` (budget `<= 200 ms`), all 5 hot queries use covering indexes.
+  - Load/failure (`docs/plans/agent-observatory/proof/ao-104-load-proof.json`): 256 concurrent SSE clients (15,360 frames delivered in 2,093 ms, overflow rejected, 0 active after drop), slow-client `observatory.reset`, Git watcher burst overflow -> `FullReconcile`, SQLite busy retry-safe + 5 ms clean shutdown.
+  - Bundle budgets (`docs/plans/agent-observatory/proof/ao-105-bundle-budgets.json`): `/app/` `187.12 KiB` gz (`<= 250 KiB`), `/app/investigate/` `232.72 KiB` gz (`<= 350 KiB`), `/app/agents/` `239.30 KiB` gz / `208.30 KiB` br (`<= 350 KiB`), 0 source maps, 0 eager telemetry violations.
+- **Storage, retention & rollback:**
+  - 7-step bounded retention purge (`AO-097`) and 256 MiB detail budget isolation (`AO-098`) protect `runs_and_topology` summaries.
+  - Rollback command: set `CORTEX_AGENT_OBSERVATORY_ENABLED=false` and restart `cortex serve mcp` (non-destructive; verified in `docs/plans/agent-observatory/proof/ao-109-runbook-tabletop.json` preserving all runs); full DB recovery via `cortex db backup --output <file>` + clean-handle restore (`docs/runbooks/agent-observatory.md`).
+- **Known limitations / accepted non-goals:**
+  - `RUSTSEC-2026-0459` (`libsqlite3-sys 0.37.0` via `rusqlite 0.39.0`) is documented in `deny.toml` (review by `2027-02-28`) while pinned `lab-auth` (`rev = 0e9ce745`) and `r2d2_sqlite 0.33` remain on `rusqlite 0.39`; Cortex opens only operator-owned local SQLite files. `RUSTSEC-2023-0071` (`rsa` JWT-only) and `RUSTSEC-2026-0543` (`chrono` unmaintained notice) remain documented in `deny.toml`.
+  - Local `cargo-deny` is optional when not installed locally and is enforced on every push/PR in hosted CI (`Dependency Check (cargo-deny)`).
+  - Historical notes in `docs/expansion.md`, `docs/sessions/`, and `docs/reviews/` are retained as archival records.
+FILES: `scripts/verify-agent-observatory-release.sh`, `src/observability.rs`, `src/ingest.rs`, `docs/plans/agent-observatory/proof/ao-112-acceptance.json`, `docs/plans/agent-observatory/proof/PROOF.md`
+NOTES: All 116 tasks (`AO-001`–`AO-112`, `ENV-001`–`ENV-004`) and master gates `G0`–`G8` verified green.

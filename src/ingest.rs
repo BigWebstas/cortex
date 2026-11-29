@@ -104,8 +104,12 @@ impl IngestTx {
     pub(crate) async fn send(
         &self,
         entry: db::LogBatchEntry,
-    ) -> Result<(), mpsc::error::SendError<IngestEnvelope>> {
-        let result = self.tx.send(IngestEnvelope::best_effort(entry)).await;
+    ) -> Result<(), Box<mpsc::error::SendError<IngestEnvelope>>> {
+        let result = self
+            .tx
+            .send(IngestEnvelope::best_effort(entry))
+            .await
+            .map_err(Box::new);
         let depth = self.queue_depth();
         match &result {
             Ok(()) => self.observability.record_enqueue_ok(depth),

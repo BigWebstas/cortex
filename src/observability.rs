@@ -199,11 +199,7 @@ impl RuntimeObservability {
     pub fn record_tcp_connection_closed(&self) {
         self.syslog_tcp_connections_closed
             .fetch_add(1, Ordering::Relaxed);
-        self.syslog_tcp_connections_active
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
-                Some(n.saturating_sub(1))
-            })
-            .ok();
+        saturating_dec(&self.syslog_tcp_connections_active);
     }
 
     pub fn record_tcp_connection_rejected(&self) {
@@ -282,11 +278,7 @@ impl RuntimeObservability {
     }
 
     pub fn record_docker_ingest_host_stream_ended(&self) {
-        self.docker_ingest_host_streams_active
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
-                Some(n.saturating_sub(1))
-            })
-            .ok();
+        saturating_dec(&self.docker_ingest_host_streams_active);
     }
 
     pub fn record_docker_ingest_container_stream_started(&self) {
@@ -295,11 +287,7 @@ impl RuntimeObservability {
     }
 
     pub fn record_docker_ingest_container_stream_ended(&self) {
-        self.docker_ingest_container_streams_active
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
-                Some(n.saturating_sub(1))
-            })
-            .ok();
+        saturating_dec(&self.docker_ingest_container_streams_active);
     }
 
     pub fn record_remote_docker_event_stream_failure(&self, host: &str, error: &str) {
@@ -504,6 +492,21 @@ impl RuntimeObservability {
         self.last_docker_ingest_error_at_ms
             .store(now_millis(), Ordering::Relaxed);
         self.touch_error();
+    }
+}
+
+fn saturating_dec(counter: &AtomicU64) {
+    let mut current = counter.load(Ordering::Relaxed);
+    while current > 0 {
+        match counter.compare_exchange_weak(
+            current,
+            current - 1,
+            Ordering::Relaxed,
+            Ordering::Relaxed,
+        ) {
+            Ok(_) => break,
+            Err(actual) => current = actual,
+        }
     }
 }
 
