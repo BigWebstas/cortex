@@ -21,6 +21,12 @@ const ROUTE_BUDGETS = [
     forbiddenInitialMarkers: [],
   },
   {
+    route: "/app/errors/",
+    htmlFile: "errors/index.html",
+    maxInitialJsGzipKiB: 350,
+    forbiddenInitialMarkers: [],
+  },
+  {
     route: "/app/agents/",
     htmlFile: "agents/index.html",
     maxInitialJsGzipKiB: 350,

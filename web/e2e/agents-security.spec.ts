@@ -78,7 +78,7 @@ test("AO-107: zero CSP violations, zero external requests, zero source maps, hea
     await route.fulfill({ status: 404, json: { error: "not_found" } })
   })
 
-  for (const route of ["/app/", "/app/investigate/", "/app/agents/"]) {
+  for (const route of ["/app/", "/app/investigate/", "/app/errors/", "/app/agents/"]) {
     const response = await page.goto(route, { waitUntil: "networkidle" })
     expect(response?.status()).toBe(200)
     const csp = response?.headers()["content-security-policy"] ?? ""

@@ -561,6 +561,8 @@ The daemon serves a bundled workspace at `/app` and `/app/investigate`. It inclu
 - Evidence inspection
 - A recent-log timeline
 
+`/app/errors` lists unacknowledged error signatures. Reading them needs the REST token; acknowledging or unacknowledging them also needs `CORTEX_API_ADMIN_TOKEN`.
+
 The app is embedded into the Rust binary, has no external runtime dependency, uses a restrictive Content Security Policy, and keeps the entered REST bearer token in memory only. The current UI identifies itself as an investigation preview rather than a full general-purpose dashboard.
 
 ### Claude Code plugin
