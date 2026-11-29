@@ -218,7 +218,9 @@ jobs:
     name: live release gate (${{ matrix.profile }})
     needs: [cortex-linux, cortex-windows, live-candidate-image]
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    # Mutation rebuilds the crate once per mutant. Without the shared compiler
+    # cache that takes about two hours.
+    timeout-minutes: ${{ matrix.profile == 'mutation' && 180 || 60 }}
     strategy:
       fail-fast: false
       max-parallel: 2
@@ -325,9 +327,10 @@ jobs:
           path: candidate
       - name: Create pinned candidate manifest
         run: |
-          # A tag push qualifies the tagged version. A workflow_dispatch dry-run
-          # on a branch has no version in its ref, so qualify the checkout's.
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+          # A vX.Y.Z tag push qualifies the tagged version. Branch dry-runs have
+          # no version in their ref, and suffixed fork tags (v3.18.14-web) do
+          # not name the version the binary reports, so qualify the checkout's.
+          if [[ "$GITHUB_REF" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             version="${GITHUB_REF_NAME#v}"
           else
             version="$(awk -F'"' '/^version = / {print $2; exit}' Cargo.toml)"
