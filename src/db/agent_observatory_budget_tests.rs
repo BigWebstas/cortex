@@ -274,8 +274,10 @@ async fn tiny_detail_budget_blocks_detail_writes_without_blocking_canonical_logs
         .await
         .unwrap();
     assert_eq!(log_resp.status(), StatusCode::OK);
+    // The test ingest bridge forwards on its own thread, so wait for delivery.
+    let delivered = tokio::time::timeout(std::time::Duration::from_secs(5), rx.recv()).await;
     assert!(
-        rx.try_recv().is_ok(),
+        matches!(delivered, Ok(Some(_))),
         "canonical log batch must reach ingest channel"
     );
     assert_eq!(counters.logs_received.load(Ordering::Relaxed), 1);
