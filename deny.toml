@@ -30,6 +30,17 @@ ignore = [
   # remove it. Owner: cortex maintainer. Added 2026-11-28; next review no later
   # than 2027-02-28. REMOVE once the dependency tree no longer needs chrono.
   { id = "RUSTSEC-2026-0543", reason = "unmaintained, no vulnerability; also required by upstream dependencies" },
+  # RUSTSEC-2026-0459 - CVE-2026-119375 in bundled SQLite < 3.54.0 via
+  # libsqlite3-sys 0.37.0 (pulled in by rusqlite 0.39.0 from cortex, r2d2_sqlite
+  # 0.33.0, and pinned lab-auth rev 0e9ce745). Because libsqlite3-sys sets
+  # links = "sqlite3", Cargo forbids mixing 0.37 and 0.39, so upgrading to
+  # rusqlite 0.41 / libsqlite3-sys >= 0.39 requires migrating lab-auth first.
+  # Exposure: requires opening an untrusted database file paired with a crafted
+  # sibling -wal file of mismatched page size; Cortex only opens operator-owned
+  # local SQLite databases (cortex.db, auth.db). Owner: cortex maintainer.
+  # Added 2026-11-28; next review no later than 2027-02-28. REMOVE once lab-auth
+  # and r2d2_sqlite move to rusqlite >= 0.41 (libsqlite3-sys >= 0.39.0).
+  { id = "RUSTSEC-2026-0459", reason = "blocked on pinned lab-auth rusqlite 0.39 (links=sqlite3); Cortex only opens operator-owned local SQLite files, not untrusted DB+WAL pairs" },
 ]
 
 # ── Licenses ──────────────────────────────────────────────────────────────────
