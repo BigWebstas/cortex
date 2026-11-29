@@ -24,6 +24,12 @@ ignore = [
   # Cortex/lab-auth has no RSA ciphertext-decryption path. REMOVE when lab-auth
   # migrates to a hardened RSA path or a fix ships upstream.
   { id = "RUSTSEC-2023-0071", reason = "no fix available; JWT-only usage via lab-auth; not on PKCS#1 v1.5 decrypt path" },
+  # RUSTSEC-2026-0543 - chrono is marked unmaintained. This is not a
+  # vulnerability and no fixed release exists. Cortex uses chrono directly and
+  # through bollard, rmcp and syslog_loose, so migrating our own code would not
+  # remove it. Owner: cortex maintainer. Added 2026-11-28; next review no later
+  # than 2027-02-28. REMOVE once the dependency tree no longer needs chrono.
+  { id = "RUSTSEC-2026-0543", reason = "unmaintained, no vulnerability; also required by upstream dependencies" },
 ]
 
 # ── Licenses ──────────────────────────────────────────────────────────────────
