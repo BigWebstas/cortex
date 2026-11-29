@@ -63,6 +63,12 @@ QUERY = {
     "/api/agent-observatory/runs/{run_key}/telemetry": {"span_limit": "5", "metric_limit": "5"},
     "/api/agent-runs/{run_key}/telemetry": {"span_limit": "5", "metric_limit": "5"},
     "/api/agent-observatory/worktrees": {"repository_id": "1", "limit": "5"},
+    # Observatory operations routes reject unknown query parameters.
+    "/api/agent-observatory/status": {},
+    "/api/agent-observatory/reconcile": {},
+    "/api/agent-observatory/backfill": {},
+    "/api/agent-observatory/backfill/{job_id}": {},
+    "/api/agent-observatory/backfill/{job_id}/restart": {},
     # Single-resource routes reject unknown query parameters, so send none.
     "/api/repositories/{repository_id}": {},
     "/api/agent-runs/{run_key}": {},
@@ -90,6 +96,8 @@ QUERY = {
 }
 
 POST = {
+    "/api/agent-observatory/reconcile": {"all": True, "dry_run": True},
+    "/api/agent-observatory/backfill": {"source": "logs", "dry_run": True},
     "/api/topic-correlate": {"topic": "cortex-live", "limit": 5},
     "/api/v1/investigations/ask": {"prompt": "What emitted cortex-live?"},
     "/api/artifact-evidence": {},
@@ -125,6 +133,8 @@ def expanded_path(path: str) -> str:
     # template answers 400 and the semantics under test are never reached. A run
     # key is an opaque, length-prefixed identity containing reserved characters,
     # so it is percent-encoded as a single path segment.
+    if "{job_id}" in expanded:
+        expanded = expanded.replace("{job_id}", RESOURCES["job_id"])
     return expanded.replace("{repository_id}", RESOURCES["repository_id"]).replace(
         "{run_key}", urllib.parse.quote(RESOURCES["run_key"], safe="")
     )
@@ -229,6 +239,14 @@ CONTRACTS = {
     "GET /api/v1/graph/evidence": ("object", "metadata result"),
     "GET /api/v1/graph/explain": ("object", "metadata result"),
     "GET /api/v1/investigation/version": ("object", "schema_version ui_version"),
+    "GET /api/agent-observatory/status": ("object", "enabled git_observer otlp projection_version projector schema_version stream warnings web"),
+    "POST /api/agent-observatory/reconcile": ("object", "job_id status"),
+    "POST /api/agent-observatory/backfill": ("object", "job_id status"),
+    "GET /api/agent-observatory/backfill/{job_id}": ("object", "created_at error finished_at from_id job_id processed restart_of_job_id source started_at status total until_id"),
+    # The fixture job has already completed, so cancel and restart answer their
+    # documented conflicts. Accepted transitions are covered by the Rust tests.
+    "DELETE /api/agent-observatory/backfill/{job_id}": ("object", "error message"),
+    "POST /api/agent-observatory/backfill/{job_id}/restart": ("object", "error message"),
     "GET /api/agent-observatory/repositories": ("object", "as_of pagination repositories stream_cursor"),
     "GET /api/agent-observatory/runs": ("object", "as_of pagination runs stream_cursor"),
     "GET /api/agent-observatory/runs/{run_key}/events": ("object", "as_of events pagination run_key stream_cursor"),
@@ -264,6 +282,14 @@ CONTRACTS = {
     "POST /api/v1/investigations/ask": ("object", "metadata result"),
 }
 CONTRACTS = {key: (kind, set(fields.split())) for key, (kind, fields) in CONTRACTS.items()}
+
+# Every other route answers 200 to its positive probe.
+EXPECTED_STATUS = {
+    "POST /api/agent-observatory/reconcile": 202,
+    "POST /api/agent-observatory/backfill": 202,
+    "DELETE /api/agent-observatory/backfill/{job_id}": 409,
+    "POST /api/agent-observatory/backfill/{job_id}/restart": 409,
+}
 
 # Routes that serialise on MAINTENANCE_PERMIT. While another maintenance
 # operation (a sweep case or the server's own scheduled maintenance) holds it,
@@ -339,6 +365,16 @@ def semantic_postconditions(method: str, path: str, parsed: object, fixture_host
             and isinstance(page.get("pagination"), dict)
             and isinstance(page["pagination"].get("truncated"), bool)
             for page in pages)))
+    elif route == "GET /api/agent-observatory/backfill/{job_id}":
+        checks.append(("job_id:requested", parsed.get("job_id") == RESOURCES["job_id"]))
+        checks.append(("status:completed", parsed.get("status") == "completed"))
+    elif route == "DELETE /api/agent-observatory/backfill/{job_id}":
+        checks.append(("error:job_already_finished", parsed.get("error") == "job_already_finished"))
+    elif route == "POST /api/agent-observatory/backfill/{job_id}/restart":
+        checks.append(("error:job_not_restartable", parsed.get("error") == "job_not_restartable"))
+    elif route in {"POST /api/agent-observatory/reconcile", "POST /api/agent-observatory/backfill"}:
+        checks.append(("job_id:nonempty", bool(parsed.get("job_id"))))
+        checks.append(("status:accepted", parsed.get("status") == "accepted"))
     elif route == "GET /api/db/integrity/jobs/{id}":
         checks.append(("job_id:requested", str(parsed.get("job_id")) == integrity_job_id))
         checks.append(("status:known", parsed.get("status") in {"queued", "running", "done"}))
@@ -363,6 +399,33 @@ def semantic_postconditions(method: str, path: str, parsed: object, fixture_host
                        and bool(parsed.get("capabilities"))))
     failed = [name for name, passed in checks if not passed]
     return not failed, [name for name, _ in checks]
+
+
+def resolve_completed_backfill(base: str, token: str, admin: str,
+                               deadline_secs: float = 120.0) -> str:
+    """Run one dry-run backfill to completion for the job-ID-bearing routes."""
+    status, payload, _ = request(base, "POST", "/api/agent-observatory/backfill", token, admin,
+                                 POST["/api/agent-observatory/backfill"])
+    try:
+        job_id = str(json.loads(payload)["job_id"]) if status == 202 else None
+    except (KeyError, TypeError, json.JSONDecodeError):
+        job_id = None
+    if job_id is None:
+        raise RuntimeError(f"fixture backfill job did not start: status={status}")
+    path = f"/api/agent-observatory/backfill/{job_id}"
+    deadline = time.monotonic() + deadline_secs
+    while time.monotonic() < deadline:
+        status, payload, _ = request(base, "GET", path, token, admin)
+        try:
+            state = json.loads(payload)["status"] if status == 200 else None
+        except (KeyError, TypeError, json.JSONDecodeError):
+            state = None
+        if state == "completed":
+            return job_id
+        if state in ("failed", "cancelled"):
+            raise RuntimeError(f"fixture backfill job ended as {state}")
+        time.sleep(0.25)
+    raise RuntimeError("fixture backfill job did not finish before the surface sweep")
 
 
 def resolve_resource(base: str, token: str, path: str, extract, description: str,
@@ -464,6 +527,7 @@ def main() -> int:
         "an Agent Observatory repository",
     )
     QUERY["/api/agent-observatory/worktrees"]["repository_id"] = RESOURCES["repository_id"]
+    RESOURCES["job_id"] = resolve_completed_backfill(base, read_token, admin_token)
     job_status, job_payload, _ = request(base, "POST", "/api/db/integrity/background?quick=true", read_token, admin_token)
     try:
         integrity_job_id = str(json.loads(job_payload)["job_id"]) if job_status == 200 else "__missing__"
@@ -523,8 +587,8 @@ def main() -> int:
             parsed = json.loads(payload)
         except (UnicodeDecodeError, json.JSONDecodeError):
             parsed = None
-        expected_status = 200
         contract_key = f"{method} {raw_path}"
+        expected_status = EXPECTED_STATUS.get(contract_key, 200)
         expected_kind, required_keys = CONTRACTS.get(contract_key, (None, set()))
         postconditions_ok, postconditions = semantic_postconditions(
             method, raw_path, parsed, fixture_host, fixture_signature, integrity_job_id,
@@ -543,6 +607,9 @@ def main() -> int:
                         "observation": observed})
 
         wrong_method = "POST" if method == "GET" else "GET"
+        # The job route serves both GET and DELETE, so neither is a wrong method.
+        if raw_path == "/api/agent-observatory/backfill/{job_id}":
+            wrong_method = "PUT"
         # Exercise the compiled route itself. Axum's route-level method
         # rejection is the stable validation oracle; fabricated paths are not
         # evidence for an endpoint.
