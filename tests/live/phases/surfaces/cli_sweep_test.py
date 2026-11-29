@@ -494,6 +494,70 @@ esac
         self.assertIn("--role", tail)
         self.assertEqual(tail[tail.index("--role") + 1], "client")
 
+    def test_agents_surfaces_resolve_concrete_args_and_long_lived_watch(self):
+        self.assertEqual(
+            sweep.semantic_args({"spelling": "agents", "mutation": "none"}, True),
+            (["list", "--json", "--limit", "2"], "executed-namespace-semantic", True),
+        )
+        self.assertEqual(sweep.AUTH_REPRESENTATIVE["agents"], "agents list")
+        self.assertEqual(
+            sweep.semantic_args({"spelling": "agents show", "mutation": "none"}, False),
+            (["{run-key}", "--json"], "executed-semantic", True),
+        )
+        self.assertEqual(
+            sweep.semantic_args({"spelling": "agents events", "mutation": "none"}, False),
+            (["{run-key}", "--json", "--limit", "2"], "executed-semantic", True),
+        )
+        self.assertEqual(
+            sweep.semantic_args({"spelling": "agents watch", "mutation": "none"}, False),
+            ([], "executed-long-lived-cleanup", True),
+        )
+
+    def test_seeded_agent_run_key_reads_and_caches_first_run(self):
+        self.addCleanup(setattr, sweep, "_AGENT_RUN_KEY", None)
+        sweep._AGENT_RUN_KEY = None
+        reply = subprocess.CompletedProcess([], 0, b'{"runs":[{"run_key":"run-live-1"}]}', b"")
+        with patch.object(sweep.subprocess, "run", return_value=reply) as observed:
+            self.assertEqual(sweep.seeded_agent_run_key(), "run-live-1")
+            self.assertEqual(sweep.seeded_agent_run_key(), "run-live-1")
+        self.assertEqual(observed.call_count, 1)
+        self.assertEqual(
+            observed.call_args.args[0],
+            ["/unused/docker", "exec", "fixture", "cortex", "agents", "list", "--json", "--limit", "5"],
+        )
+        sweep._AGENT_RUN_KEY = None
+        empty = subprocess.CompletedProcess([], 0, b'{"runs":[]}', b"")
+        with patch.object(sweep.subprocess, "run", return_value=empty):
+            with self.assertRaisesRegex(RuntimeError, "no Agent Observatory run"):
+                sweep.seeded_agent_run_key()
+
+    def test_agents_watch_long_lived_uses_http_mode_and_json_flag(self):
+        os.environ.update(
+            LIVE_CURSOR_SIGNING_KEY="fixture-cursor-signing-key",
+            LIVE_SERVER_INSTANCE_ID="fixture-instance",
+        )
+        class FakeProcess:
+            returncode = -15
+            def poll(self):
+                return None
+            def terminate(self):
+                self.terminated = True
+            def communicate(self, timeout=None):
+                return (b'{"type":"heartbeat"}\n', b"")
+        fake = FakeProcess()
+        with patch.object(sweep.subprocess, "Popen", return_value=fake) as popen, \
+                patch.object(sweep.time, "sleep"):
+            result = sweep.run_long_lived("/fixture/cortex", "agents watch")
+        self.assertEqual(popen.call_args.args[0], ["/fixture/cortex", "agents", "watch", "--json"])
+        env = popen.call_args.kwargs["env"]
+        self.assertEqual(env["CORTEX_USE_HTTP"], "true")
+        self.assertEqual(env["CORTEX_URL"], "http://127.0.0.1:61001")
+        self.assertEqual(env["CORTEX_API_TOKEN"], "fixture-rest-token")
+        self.assertEqual(result["exit"], 0)
+        self.assertTrue(result["launched"])
+        self.assertTrue(result["terminated_for_cleanup"])
+        self.assertTrue(getattr(fake, "terminated", False))
+
     def test_ssh_fixture_reports_platform_from_command_argument(self):
         fixture = ROOT / "tests/live/fixtures/surfaces/bin/ssh"
         result = subprocess.run([str(fixture), "--", "cortex-live.invalid", "uname -s && uname -m"],

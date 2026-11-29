@@ -15,6 +15,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 _INCIDENT_ID: str | None = None
+_AGENT_RUN_KEY: str | None = None
 
 
 def seeded_incident_id() -> str:
@@ -31,6 +32,26 @@ def seeded_incident_id() -> str:
             raise RuntimeError("seeded candidate has no session incident")
         _INCIDENT_ID = str(incidents[0].get("incident_id", incidents[0].get("id")))
     return _INCIDENT_ID
+
+
+def seeded_agent_run_key() -> str:
+    global _AGENT_RUN_KEY
+    if _AGENT_RUN_KEY is None:
+        observed = subprocess.run(
+            [os.environ["LIVE_DOCKER_BIN"], "exec", os.environ["LIVE_CANDIDATE_ID"],
+             "cortex", "agents", "list", "--json", "--limit", "5"],
+            capture_output=True, check=True, timeout=20,
+        )
+        payload = json.loads(observed.stdout)
+        runs = payload.get("runs", payload if isinstance(payload, list) else [])
+        run_key = next(
+            (item.get("run_key") for item in runs if isinstance(item, dict) and item.get("run_key")),
+            None,
+        )
+        if not run_key:
+            raise RuntimeError("seeded candidate has no Agent Observatory run")
+        _AGENT_RUN_KEY = str(run_key)
+    return _AGENT_RUN_KEY
 
 
 def seeded_session_page_args() -> list[str]:
@@ -137,7 +158,7 @@ def run_long_lived(binary: str, spelling: str) -> dict:
     command_key = hashlib.sha256(spelling.encode()).hexdigest()[:12]
     port = 41000 + int(command_key[:3], 16) % 1000
     env = {"PATH": os.environ["LIVE_CLI_PATH"], "HOME": os.environ["LIVE_RUN_HOME"],
-           "CORTEX_USE_HTTP": "false",
+           "CORTEX_USE_HTTP": "true" if spelling == "agents watch" else "false",
            "XDG_CONFIG_HOME": os.path.join(os.environ["LIVE_RUN_HOME"], ".config"),
            "XDG_DATA_HOME": os.path.join(os.environ["LIVE_RUN_HOME"], ".local", "share"),
            "XDG_CACHE_HOME": os.path.join(os.environ["LIVE_RUN_HOME"], ".cache"),
@@ -216,7 +237,14 @@ def run_long_lived(binary: str, spelling: str) -> dict:
                 except subprocess.TimeoutExpired:
                     watcher.kill()
                     watcher.wait(timeout=5)
-    daemon_tail = ["mcp"] if spelling == "serve" else (["--path", str(Path(os.environ["LIVE_RUN_HOME"]) / ".claude" / "projects"), "--no-initial-scan", "--json"] if spelling == "sessions watch" else [])
+    if spelling == "serve":
+        daemon_tail = ["mcp"]
+    elif spelling == "sessions watch":
+        daemon_tail = ["--path", str(Path(os.environ["LIVE_RUN_HOME"]) / ".claude" / "projects"), "--no-initial-scan", "--json"]
+    elif spelling == "agents watch":
+        daemon_tail = ["--json"]
+    else:
+        daemon_tail = []
     daemon_argv = [binary, *spelling.split(), *daemon_tail]
     process = subprocess.Popen(daemon_argv, stdin=subprocess.PIPE if spelling == "mcp" else subprocess.DEVNULL,
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
@@ -260,6 +288,9 @@ ARGS = {
     "sessions hookevents": ["--json", "--limit", "2"], "sessions hookincidents": ["--json", "--limit", "2"],
     "sessions hookinvestigate": ["cortex-live", "--json", "--limit", "1"], "artifactevents": ["--json", "--limit", "5"],
     "alerts signatures list": ["--json", "--limit", "2"], "alerts notifications recent": ["--json", "--limit", "2"],
+    "agents list": ["--json", "--limit", "2"], "agents show": ["{run-key}", "--json"],
+    "agents events": ["{run-key}", "--json", "--limit", "2"], "agents repositories": ["--json", "--limit", "2"],
+    "agents status": ["--json"],
     "ingest inventory status": ["--json"], "ingest filetail list": ["--json"], "ingest filetail status": ["--json"],
     "ingest syslog status": ["--json"], "ingest docker status": ["--json"], "ingest docker sources": ["--json"],
     "db status": ["--json"], "compose status": ["--json"], "compose doctor": ["--json"], "status": ["--json"],
@@ -296,6 +327,7 @@ AUTH_LOCAL_ONLY = {
 }
 
 AUTH_REPRESENTATIVE = {
+    "agents": "agents list",
     "alerts signatures": "alerts signatures list", "analysis incident": "analysis errors",
     "ingest": "ingest filetail list", "ingest docker": "ingest docker status",
     "ingest filetail": "ingest filetail list", "ingest inventory": "ingest inventory status",
@@ -306,6 +338,7 @@ AUTH_REPRESENTATIVE = {
 # concrete child instead of treating a missing-subcommand parse error as a
 # successful semantic invocation.
 NAMESPACE_ARGS = {
+    "agents": ["list", "--json", "--limit", "2"],
     "setup": ["repair", "--json"],
     "alerts": ["signatures", "list", "--json", "--limit", "2"],
     "analysis": ["errors", "--json"],
@@ -345,7 +378,7 @@ def semantic_args(entry: dict, is_parent: bool) -> tuple[list[str], str, bool]:
         tail = ARGS[spelling].copy()
         tail[1] = os.environ["MCP_LIVE_HOST"]
         return tail, "executed-semantic", True
-    if spelling in ("serve", "mcp", "heartbeat agent", "sessions watch", "sessions smokewatch"):
+    if spelling in ("serve", "mcp", "heartbeat agent", "sessions watch", "sessions smokewatch", "agents watch"):
         return [], "executed-long-lived-cleanup", True
     if spelling in ARGS:
         return ARGS[spelling], "executed-semantic", True
@@ -454,6 +487,8 @@ def main() -> int:
             "{session-file}": os.path.join(os.environ["LIVE_RUN_TMP"], "session.jsonl"),
             "{incident-id}": seeded_incident_id(),
         }
+        if "{run-key}" in tail:
+            replacements["{run-key}"] = seeded_agent_run_key()
         tail = [replacements.get(item, item) for item in tail]
         if entry["spelling"] == "sessions page":
             tail = seeded_session_page_args()
