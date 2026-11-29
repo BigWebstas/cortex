@@ -35,7 +35,8 @@ const EMAIL_CANARY: &str = "canary.person@example.test";
 
 fn seed_canary_db(pool: &DbPool) {
     let conn = pool.get().unwrap();
-    let now = "2026-11-28T11:00:00.000Z";
+    let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+    let now = now.as_str();
     conn.execute(
         "INSERT INTO repositories (repository_key, hostname, common_git_dir, primary_path, display_name, first_seen_at, last_seen_at)
          VALUES ('repo-priv-1', 'devhost', '/home/canaryuser/private-project/.git', ?1, 'private-project', ?2, ?2)",
