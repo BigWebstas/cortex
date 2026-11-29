@@ -150,6 +150,7 @@ fn sse_parser_handles_split_chunks_crlf_comments_and_multiline_data() {
     );
 }
 
+#[allow(clippy::field_reassign_with_default)]
 #[tokio::test]
 async fn golden_table_and_json_outputs_are_bounded_and_match_between_local_and_http() {
     let h = TestObservatoryCli::new().await;
@@ -298,6 +299,7 @@ async fn golden_table_and_json_outputs_are_bounded_and_match_between_local_and_h
     server.abort();
 }
 
+#[allow(clippy::field_reassign_with_default)]
 #[tokio::test]
 async fn real_local_server_and_in_process_watch_emit_each_event_once_and_exit_zero_on_cancel() {
     let h = TestObservatoryCli::new().await;

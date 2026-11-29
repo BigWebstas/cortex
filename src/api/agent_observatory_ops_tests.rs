@@ -31,7 +31,6 @@ fn ops_test_state(
     let api_config = ApiConfig {
         api_token: Secret(Some("read-secret".into())),
         admin_token: Secret(Some("admin-secret".into())),
-        ..ApiConfig::default()
     };
     let state = ApiState::new(
         service,

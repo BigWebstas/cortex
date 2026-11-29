@@ -223,6 +223,7 @@ fn observatory_actions_register_under_single_cortex_tool_with_exact_read_schemas
     );
 }
 
+#[allow(clippy::field_reassign_with_default)]
 #[tokio::test]
 async fn observatory_mcp_actions_match_rest_shapes_and_filters() {
     let mut cfg = AgentObservatoryConfig::default();

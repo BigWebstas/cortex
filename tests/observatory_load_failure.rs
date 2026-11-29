@@ -93,6 +93,7 @@ struct ProjectorBusyProof {
     total_elapsed_ms: u128,
 }
 
+#[allow(clippy::field_reassign_with_default)]
 fn test_config(db_path: &Path, git_root: Option<&Path>) -> Config {
     let mut config = Config::default();
     config.storage = StorageConfig {

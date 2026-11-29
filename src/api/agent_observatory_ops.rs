@@ -79,26 +79,20 @@ fn ops_respond<T: serde::Serialize>(ok_status: StatusCode, result: ServiceResult
     }
 }
 
-fn parse_job_id(raw: &str) -> Result<i64, Response> {
+fn parse_job_id(raw: &str) -> Option<i64> {
     let trimmed = raw.trim();
-    if trimmed.is_empty() || !trimmed.bytes().all(|b| b.is_ascii_digit()) {
-        return Err(ops_error(
-            StatusCode::BAD_REQUEST,
-            "invalid_query",
-            "job_id must be a positive decimal integer",
-        ));
+    if !trimmed.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
     }
-    trimmed
-        .parse::<i64>()
-        .ok()
-        .filter(|id| *id > 0)
-        .ok_or_else(|| {
-            ops_error(
-                StatusCode::BAD_REQUEST,
-                "invalid_query",
-                "job_id must be a positive decimal integer",
-            )
-        })
+    trimmed.parse::<i64>().ok().filter(|id| *id > 0)
+}
+
+fn invalid_job_id() -> Response {
+    ops_error(
+        StatusCode::BAD_REQUEST,
+        "invalid_query",
+        "job_id must be a positive decimal integer",
+    )
 }
 
 async fn status(State(state): State<ApiState>, Query(NoQuery {}): Query<NoQuery>) -> Response {
@@ -203,9 +197,8 @@ async fn get_backfill(
     if let Some(resp) = require_observatory_admin(&state, &headers) {
         return resp;
     }
-    let job_id = match parse_job_id(&raw_job_id) {
-        Ok(id) => id,
-        Err(resp) => return resp,
+    let Some(job_id) = parse_job_id(&raw_job_id) else {
+        return invalid_job_id();
     };
     let result = state
         .observatory_ops
@@ -224,9 +217,8 @@ async fn cancel_backfill(
     if let Some(resp) = require_observatory_admin(&state, &headers) {
         return resp;
     }
-    let job_id = match parse_job_id(&raw_job_id) {
-        Ok(id) => id,
-        Err(resp) => return resp,
+    let Some(job_id) = parse_job_id(&raw_job_id) else {
+        return invalid_job_id();
     };
     let result = state
         .observatory_ops
@@ -251,9 +243,8 @@ async fn restart_backfill(
     if let Some(resp) = require_observatory_admin(&state, &headers) {
         return resp;
     }
-    let job_id = match parse_job_id(&raw_job_id) {
-        Ok(id) => id,
-        Err(resp) => return resp,
+    let Some(job_id) = parse_job_id(&raw_job_id) else {
+        return invalid_job_id();
     };
     let result = state
         .observatory_ops

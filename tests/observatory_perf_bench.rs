@@ -284,6 +284,7 @@ fn seed_dataset(db_path: &Path, counts: &DatasetCounts) -> (u128, String) {
     (started.elapsed().as_millis(), "run-bench-1".to_string())
 }
 
+#[allow(clippy::field_reassign_with_default)]
 async fn run_benchmark(profile: &str, counts: DatasetCounts, iterations: usize) -> BenchmarkReport {
     let dir = tempfile::tempdir().unwrap();
     let db_path = dir.path().join(format!("ao103-{profile}.db"));

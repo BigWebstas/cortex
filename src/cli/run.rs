@@ -18,6 +18,9 @@ pub(crate) const ENV_USE_HTTP: &str = "CORTEX_USE_HTTP";
 /// `Local` keeps the full sqlx + rusqlite + FTS5 stack linked into the host
 /// binary — acknowledged limitation, tracked for the v0.30 successor (bead
 /// .12 doc note + epic acceptance criteria).
+// One value exists per CLI invocation, so the size gap between the variants
+// does not matter enough to box every `Local` use.
+#[allow(clippy::large_enum_variant)]
 pub(crate) enum CliMode {
     Local(CortexService),
     Http(super::http_client::HttpClient),

@@ -207,6 +207,12 @@ pub struct ObservatoryOps {
     reconcile_hold: Arc<Mutex<Option<(TestGate, TestGate)>>>,
 }
 
+impl Default for ObservatoryOps {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl ObservatoryOps {
     pub fn new() -> Self {
         Self {

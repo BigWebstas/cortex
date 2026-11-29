@@ -38,6 +38,7 @@ struct RunbookTabletopProof {
     restored_events_count: usize,
 }
 
+#[allow(clippy::field_reassign_with_default)]
 fn config_for(db_path: &Path, observatory_enabled: bool) -> Config {
     let mut config = Config::default();
     config.storage = StorageConfig {
