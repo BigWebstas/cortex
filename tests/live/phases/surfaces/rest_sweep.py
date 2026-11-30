@@ -92,6 +92,7 @@ QUERY = {
     "/api/fleet-state": {},
     "/api/sessions/projects": {},
     "/api/sessions/tools": {},
+    "/api/usage": {"days": "7"},
     "/api/db/integrity/jobs/{id}": {},
 }
 
