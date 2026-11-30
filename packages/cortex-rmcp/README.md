@@ -275,7 +275,7 @@ A satellite agent can send already-parsed records to `POST /v1/ai-transcripts` (
 
 Agent Observatory projects canonical AI transcripts, tool/hook/skill/LLM events, OTLP logs/traces/metrics, and bounded local Git repository/worktree topology into rebuildable SQLite projections. Operators can inspect live and historical runs across four surfaces:
 
-- **Browser workspace (`/app/agents/`)**: embedded Next.js + Aurora static export served by `src/web_app.rs` with strict hash-pinned CSP, zero external runtime requests, memory-only bearer auth, virtualized timelines, and on-demand telemetry views.
+- **Browser workspace (`/app/agents/`)**: embedded Next.js + Aurora static export served by `src/web_app.rs` with strict hash-pinned CSP, zero external runtime requests, per-tab bearer auth, virtualized timelines, and on-demand telemetry views.
 - **CLI (`cortex agents`)**: `list`, `show`, `events`, `repositories`, `status`, and `watch` (SSE in HTTP mode or in-process `StreamHub` locally, with `--json` NDJSON output).
 - **MCP (`cortex` tool)**: read-only `agent_runs`, `agent_run`, `agent_run_events`, `repository_runs`, and `agent_observatory_status` actions under `cortex:read`.
 - **REST & Admin API**: cursor-paged `/api/agent-observatory/*` (plus `/api/agent-runs*` compatibility aliases), resumable SSE `GET /api/agent-runs/stream`, status `GET /api/agent-observatory/status`, and `X-Cortex-Admin-Token`-gated single-flight `POST /api/agent-observatory/reconcile` and `/api/agent-observatory/backfill*` jobs.
@@ -563,7 +563,7 @@ The daemon serves a bundled workspace at `/app` and `/app/investigate`. It inclu
 
 `/app/errors` lists unacknowledged error signatures. Reading them needs the REST token; acknowledging or unacknowledging them also needs `CORTEX_API_ADMIN_TOKEN`.
 
-The app is embedded into the Rust binary, has no external runtime dependency, uses a restrictive Content Security Policy, and keeps the entered REST bearer token in memory only. The current UI identifies itself as an investigation preview rather than a full general-purpose dashboard.
+The app is embedded into the Rust binary, has no external runtime dependency, uses a restrictive Content Security Policy, and keeps the entered REST bearer token in the browser tab's `sessionStorage` until the tab closes, you clear it, or the server rejects it. A password manager can also save it. The admin token stays in memory only. The current UI identifies itself as an investigation preview rather than a full general-purpose dashboard.
 
 ### Claude Code plugin
 

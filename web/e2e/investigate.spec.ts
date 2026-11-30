@@ -15,7 +15,7 @@ test("loads the disconnected Investigation workspace accessibly", async ({ page 
   expect(results.violations).toEqual([])
 })
 
-test("connects, runs Ask + Explain, inspects evidence proof, and clears token without storage", async ({
+test("connects, runs Ask + Explain, inspects evidence proof, and clears the tab token", async ({
   page,
 }) => {
   await page.route("**/api/v1/investigation/version", (route) =>
@@ -286,11 +286,16 @@ test("connects, runs Ask + Explain, inspects evidence proof, and clears token wi
     sessionLen: window.sessionStorage.length,
     cookies: document.cookie,
   }))
-  expect(storageState).toEqual({ localLen: 0, sessionLen: 0, cookies: "" })
+  expect(storageState).toEqual({ localLen: 0, sessionLen: 1, cookies: "" })
+
+  // A reload reconnects with the saved token and loads the workspace.
+  await page.reload()
+  await expect(page.locator("[data-server-version]")).toHaveText("3.18.1")
 
   await page.locator("[data-clear-token]").click()
   await expect(page.getByText("Bearer token cleared")).toBeVisible()
   await expect(page.locator("[data-server-version]")).toHaveText("--")
+  expect(await page.evaluate(() => window.sessionStorage.length)).toBe(0)
 })
 
 test("401 unauthorized clears bearer token without storage and deep links load investigate", async ({

@@ -39,20 +39,22 @@ async function connect(page: Page) {
   await page.getByRole("button", { name: "Connect", exact: true }).click()
 }
 
-async function expectNoTrace(page: Page) {
+async function expectNoTrace(page: Page, saved: string[] = []) {
   expect(await page.content()).not.toContain(TOKEN)
   expect(page.url()).not.toContain(TOKEN)
+  // Only the disconnected form holds a value: its fixed username.
+  const forms = await page.locator('input[name="username"]').count()
   expect(
     await page.evaluate(() => ({
       local: window.localStorage.length,
-      session: window.sessionStorage.length,
+      session: Object.values(window.sessionStorage),
       cookies: document.cookie,
       inputs: [...document.querySelectorAll("input")].map((input) => input.value).join(""),
     })),
-  ).toEqual({ local: 0, session: 0, cookies: "", inputs: "" })
+  ).toEqual({ local: 0, session: saved, cookies: "", inputs: "cortex-api-token".repeat(forms) })
 }
 
-test("holds the token in memory only and forgets it on clear and reload", async ({ page }) => {
+test("keeps the token for the tab until it is cleared", async ({ page }) => {
   const logs: string[] = []
   page.on("console", (message) => logs.push(message.text()))
   await mock(page)
@@ -61,17 +63,22 @@ test("holds the token in memory only and forgets it on clear and reload", async 
 
   await connect(page)
   await expect(state).toHaveText("Connected")
-  await expectNoTrace(page)
+  await expectNoTrace(page, [TOKEN])
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
 
   await page.getByRole("button", { name: "Clear token" }).click()
   await expect(state).toHaveText("Disconnected")
+  await expectNoTrace(page)
 
   await connect(page)
   await expect(state).toHaveText("Connected")
   await page.reload()
-  await expect(state).toHaveText("Disconnected")
-  await expectNoTrace(page)
+  await expect(state).toHaveText("Connected")
+  await expectNoTrace(page, [TOKEN])
+
+  // The next page in the tab is already connected.
+  await page.getByRole("link", { name: "Errors", exact: true }).click()
+  await expect(page.getByRole("button", { name: "Clear token" })).toBeVisible()
   expect(logs.join("\n")).not.toContain(TOKEN)
 })
 

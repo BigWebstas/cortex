@@ -18,6 +18,7 @@ import {
 } from "../../lib/errors/api"
 import { AuthProvider, useAuth } from "../../lib/observatory/auth-context"
 import { LoadError, Toggle, When } from "../observatory/shared"
+import { TokenUsername } from "../token-username"
 
 const SEVERITY_TONES: Record<string, BadgeTone> = {
   emerg: "error",
@@ -53,7 +54,7 @@ function ErrorsSession() {
       {snapshot.status === "unauthorized" && (
         <Banner
           variant="error"
-          description="Token rejected. The token was cleared from memory. Enter a valid CORTEX_API_TOKEN to reconnect."
+          description="Token rejected. The token was cleared. Enter a valid CORTEX_API_TOKEN to reconnect."
         />
       )}
       <Card>
@@ -64,9 +65,10 @@ function ErrorsSession() {
             </Button>
           ) : (
             <form className="flex flex-col gap-2 sm:flex-row sm:items-end" onSubmit={handleConnect}>
+              <TokenUsername />
               <label className="grid gap-1 text-sm" htmlFor="errors-token">
                 Bearer token
-                <Input id="errors-token" name="token" type="password" autoComplete="off" />
+                <Input id="errors-token" name="token" type="password" autoComplete="current-password" />
               </label>
               <Button type="submit" variant="aurora">
                 Connect
@@ -170,7 +172,7 @@ function SignatureList() {
             <Input
               id="errors-admin-token"
               type="password"
-              autoComplete="off"
+              autoComplete="new-password"
               value={adminToken}
               onChange={(event) => setAdminToken(event.target.value)}
             />

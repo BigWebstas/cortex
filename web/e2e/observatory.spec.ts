@@ -111,8 +111,11 @@ async function mock(page: Page, fixtures: Fixtures = {}) {
 
 async function open(page: Page, search = "") {
   await page.goto(`/app/agents/${search}`)
-  await page.getByLabel("Bearer token").fill("observatory-fixture-token")
-  await page.getByRole("button", { name: "Connect", exact: true }).click()
+  // A later visit in the same tab reconnects with the saved token.
+  if ((await page.evaluate(() => sessionStorage.length)) === 0) {
+    await page.getByLabel("Bearer token").fill("observatory-fixture-token")
+    await page.getByRole("button", { name: "Connect", exact: true }).click()
+  }
   await expect(page.locator("[data-connection-state]")).toHaveText("Connected")
 }
 

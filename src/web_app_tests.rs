@@ -222,6 +222,16 @@ async fn next_workspace_sources_avoid_unsafe_html_sinks_and_token_storage() {
         }
     }
 
+    // The session module alone may save the API token, and only for the tab.
+    let session_src = include_str!("../web/src/lib/observatory/session.ts");
+    assert!(session_src.contains("window.sessionStorage"));
+    for forbidden in ["window.localStorage", "document.cookie"] {
+        assert!(
+            !session_src.contains(forbidden),
+            "session.ts must not use {forbidden}"
+        );
+    }
+
     let api_src = include_str!("../web/src/lib/investigation-api.ts");
     assert!(api_src.contains("/api/v1/investigations/ask"));
     assert!(api_src.contains("/api/v1/graph/around"));

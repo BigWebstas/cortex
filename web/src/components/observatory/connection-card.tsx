@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/aurora/input"
 import { ObservatoryApiError, listRepositories } from "../../lib/observatory/api"
 import { useAuth } from "../../lib/observatory/auth-context"
+import { TokenUsername } from "../token-username"
 
 type Check = { epoch: number; failed: boolean }
 
@@ -49,7 +50,7 @@ export function ConnectionCard() {
       {snapshot.status === "unauthorized" && (
         <Banner
           variant="error"
-          description="Token rejected. The token was cleared from memory. Enter a valid CORTEX_API_TOKEN to reconnect."
+          description="Token rejected. The token was cleared. Enter a valid CORTEX_API_TOKEN to reconnect."
         />
       )}
       {current?.failed && (
@@ -66,7 +67,7 @@ export function ConnectionCard() {
             </span>
           </CardTitle>
           <CardDescription>
-            The bearer token is kept in memory only and is forgotten when the page closes.
+            The bearer token is kept for this browser tab and is forgotten when the tab closes.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -76,9 +77,10 @@ export function ConnectionCard() {
             </Button>
           ) : (
             <form className="flex flex-col gap-2 sm:flex-row sm:items-end" onSubmit={handleSubmit}>
+              <TokenUsername />
               <label className="grid gap-1 text-sm" htmlFor="observatory-token">
                 Bearer token
-                <Input id="observatory-token" name="token" type="password" autoComplete="off" />
+                <Input id="observatory-token" name="token" type="password" autoComplete="current-password" />
               </label>
               <Button type="submit" variant="aurora">
                 Connect

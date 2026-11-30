@@ -40,6 +40,7 @@ import {
   getServerVersion,
 } from "../../lib/investigation-api"
 import { AuthProvider, useAuth } from "../../lib/observatory/auth-context"
+import { TokenUsername } from "../token-username"
 import { AskPanel, type StatusCardMessage } from "./ask-panel"
 import { EvidencePanel, type InspectorSelection } from "./evidence-panel"
 import { GraphCanvas } from "./graph-canvas"
@@ -55,7 +56,7 @@ const INITIAL_STATUS_CARD: StatusCardMessage = {
   tone: "cyan",
   badge: "Ready",
   title: "Enter a token to load live evidence.",
-  body: "The app keeps the bearer token in memory only. It is never embedded in the HTML or written to local storage.",
+  body: "The bearer token is kept for this browser tab only. It is never embedded in the HTML or written to local storage.",
 }
 
 function linkAbortSignal(parent: AbortSignal): { controller: AbortController; detach: () => void } {
@@ -188,7 +189,7 @@ function InvestigationWorkspaceInner() {
             tone: "error",
             badge: "Unauthorized",
             title: "Authentication rejected (401)",
-            body: "The bearer token was cleared from memory. Enter a valid CORTEX_API_TOKEN to reconnect.",
+            body: "The bearer token was cleared. Enter a valid CORTEX_API_TOKEN to reconnect.",
           },
           "unauthorized",
           epoch,
@@ -301,6 +302,17 @@ function InvestigationWorkspaceInner() {
     },
     [],
   )
+
+  // Loads the workspace for a token saved earlier in this tab. Deferred so the
+  // load does not set state during the effect.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const token = session.getToken()
+      const { epoch, signal } = session.getSnapshot()
+      if (token) void refreshWithToken(token, epoch, signal)
+    })
+    return () => clearTimeout(timer)
+  }, [refreshWithToken, session])
 
   const runAsk = useCallback(
     async (queryText: string, overrideHost?: string) => {
@@ -604,16 +616,17 @@ function InvestigationWorkspaceInner() {
             data-token-form
             onSubmit={handleTokenSubmit}
           >
+            <TokenUsername />
             <label className="aurora-meta-label" htmlFor="api-token">
-              Bearer token {connected ? "(connected in memory)" : ""}
+              Bearer token {connected ? "(connected)" : ""}
             </label>
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
               <Input
                 id="api-token"
                 name="token"
                 type="password"
-                autoComplete="off"
-                placeholder={connected ? "Token stored in memory" : "CORTEX_API_TOKEN"}
+                autoComplete="current-password"
+                placeholder={connected ? "Token saved for this tab" : "CORTEX_API_TOKEN"}
               />
               <Button type="submit" variant="aurora">
                 Connect
@@ -627,7 +640,7 @@ function InvestigationWorkspaceInner() {
                     tone: "warn",
                     badge: "Disconnected",
                     title: "Bearer token cleared",
-                    body: "The token was removed from memory.",
+                    body: "The token was removed from this tab.",
                   })
                 }
               >

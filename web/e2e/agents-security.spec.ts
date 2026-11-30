@@ -113,16 +113,16 @@ test("AO-107: zero CSP violations, zero external requests, zero source maps, hea
     expect(call.authHeader).toBe(`Bearer ${TOKEN}`)
   }
 
-  // Zero token persistence in storage, cookies, URL, or rendered DOM.
+  // The token stays in tab storage only: never localStorage, cookies, URL, or DOM.
   expect(page.url()).not.toContain(TOKEN)
   expect(await page.content()).not.toContain(TOKEN)
   expect(
     await page.evaluate(() => ({
       local: window.localStorage.length,
-      session: window.sessionStorage.length,
+      session: Object.values(window.sessionStorage),
       cookies: document.cookie,
     })),
-  ).toEqual({ local: 0, session: 0, cookies: "" })
+  ).toEqual({ local: 0, session: [TOKEN], cookies: "" })
 })
 
 test("AO-107 RED detector proof: injected inline script triggers CSP violation and is blocked", async ({

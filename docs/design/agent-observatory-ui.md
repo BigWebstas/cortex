@@ -74,7 +74,7 @@ The launcher and each data route show one Aurora connection card with:
 
 - bearer token input
 - Connect button
-- explanation that token remains in memory
+- explanation that the token is kept for the browser tab only
 - server URL fixed to same origin in production
 - no saved-token checkbox
 
@@ -344,7 +344,7 @@ Use `eventsource-parser` with fetch response chunks. The client aborts the fetch
 
 ## State ownership
 
-- bearer token: React context, memory only
+- bearer token: React context, saved in per-tab `sessionStorage`
 - route selection/filter: URL search parameters
 - server snapshots and stream reducer: route-level React reducer and hooks
 - panel sizes, expanded tree, active tab: component memory
