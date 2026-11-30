@@ -55,6 +55,9 @@ RUN --mount=type=cache,id=cortex-cargo-registry-v2,target=/usr/local/cargo/regis
 
 # Runtime
 FROM debian:bookworm-slim
+# A new value re-runs the package upgrade instead of reusing a cached layer that
+# predates a security fix. Release builds pass the release tag.
+ARG RUNTIME_PACKAGES_REFRESH=
 RUN apt-get update && \
     apt-get upgrade -y --no-install-recommends && \
     apt-get install -y --no-install-recommends ca-certificates curl git iproute2 openssh-client sqlite3 && \
