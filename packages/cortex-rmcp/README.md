@@ -563,6 +563,8 @@ The daemon serves a bundled workspace at `/app` and `/app/investigate`. It inclu
 
 `/app/errors` lists unacknowledged error signatures. Reading them needs the REST token; acknowledging or unacknowledging them also needs `CORTEX_API_ADMIN_TOKEN`.
 
+`/app/usage` totals Claude Code tokens and estimated cost by model and UTC day, from the OTLP metrics Claude Code sends to Cortex, for up to the last 30 days. It needs the REST token.
+
 The app is embedded into the Rust binary, has no external runtime dependency, uses a restrictive Content Security Policy, and keeps the entered REST bearer token in the browser tab's `sessionStorage` until the tab closes, you clear it, or the server rejects it. A password manager can also save it. The admin token stays in memory only. The current UI identifies itself as an investigation preview rather than a full general-purpose dashboard.
 
 ### Claude Code plugin

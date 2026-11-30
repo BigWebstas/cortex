@@ -66,6 +66,7 @@ const CURRENT_API_ROUTES: &[&str] = &[
     "/api/sessions/abuse",
     "/api/sessions/correlate",
     "/api/sessions/blocks",
+    "/api/usage",
     "/api/sessions/context",
     "/api/sessions/tools",
     "/api/sessions/projects",

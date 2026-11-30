@@ -277,6 +277,8 @@ Default limit 100, maximum 500. Payload inclusion obeys content/privacy configur
 
 The current response is a two-element array, a span page then a metric page, each with `items` and `pagination`. Fields ending in `_unix_nano` are decimal strings. This differs from the OpenAPI `Telemetry` object, which is not yet implemented.
 
+Metric points not yet bound to a run are included when they carry the run's host, tool, and native session ID. For a run created from a forwarded transcript, whose session ID is `session:sha256:<hex>`, points are also included when their raw session ID hashes to that value and exactly one run has it; hosts are not compared, because OTLP usually reports none. Spans and run events are not related this way.
+
 Query:
 
 - `signal=spans|metrics|all`

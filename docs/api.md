@@ -24,7 +24,7 @@ updated: 2026-09-30
 
 ## Endpoint matrix
 
-108 method/path bindings total. Scope is `read` (mounted via `axum::routing::get`,
+109 method/path bindings total. Scope is `read` (mounted via `axum::routing::get`,
 hits read-side `db_permits`) or `admin`. Database maintenance and integrity
 checks share one process-wide maintenance gate; concurrent attempts receive a
 busy response. Admin mutations are audited before the service call.
@@ -145,7 +145,7 @@ exist only in the short form.
 | GET | `/api/artifact-evidence` | read | query: `eventKind?`, `artifactId?`, `revisionId?`, `contentDigest?`, `correlationId?`, `requestId?`, `targetId?`, `sourceSystem?`, `from?`/`since?`, `to?`/`until?`, `limit?` (1..500) | `ListArtifactEvidenceResponse { events, truncated }` | 200, 400, 401, 503, 500 | Y | Bounded source-attributed observations from the shared Cortex evidence path. Exact artifact/revision/digest/correlation/target filters are opaque evidence dimensions, not authority lookups. CLI: `cortex artifactevents`; MCP: `artifact_evidence` (`cortex:read`). |
 | POST | `/api/artifact-evidence` | **admin** | body: `ArtifactEvidenceInput` (`schemaVersion=dinglebear.cortex-artifact-evidence/v1`, source + observed-at, closed event kind, at least one artifact/revision/digest/provenance subject, optional bounded refs/metadata; wire body max 32 KiB) | `RecordArtifactEvidenceResponse { cortexLogId, inserted, event }` | 200, 400, 401, **403**, **409**, **413**, **415**, 503, 500 | replay-safe | Requires normal bearer auth plus `X-Cortex-Admin-Token`. Persists through the canonical `logs` transaction path. Replay key is `(sourceSystem, sourceIssuer, eventId)`; exact replay returns `inserted=false`, conflicting reuse returns 409. Secret-bearing keys, secret-like references, raw request/result/tool/artifact bodies, malformed digests/timestamps, and oversized metadata fail closed. Cortex records license/trust/policy/share/lease/deployment fields only as source-attributed evidence. MCP write action: `artifact_evidence_record` (`cortex:admin`). |
 
-### AI session queries (14) — bead `.2`
+### AI session queries (15) — bead `.2`
 
 | Method | Path | Scope | Request | Response (top-level) | Status codes | Idempotent | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -155,6 +155,7 @@ exist only in the short form.
 | GET | `/api/sessions/abuse` | read | query: `project?`, `tool?`, `from?`, `to?`, `limit?`, `before?` (u32), `after?` (u32), **`terms?`** (repeated key: `?terms=foo&terms=bar`) | `AbuseSearchResponse { terms, candidate_rows, candidate_cap, candidate_window_truncated, truncated, matches: [AbuseMatch], limit_clamped_to? }` | 200, 400, 401, 503, 500 | Y | `limit` clamped at **500**. Decoded via `serde_qs::axum::QsQuery`, so `Vec<String>` is supported through repeated `terms=` keys (the CLI's `HttpClient` serializes the shared request type the same way). |
 | GET | `/api/sessions/correlate` | read | query: `project?`, `tool?`, `session_id?`, `ai_query?`, `log_query?`, `hostname?`, `source_ip?`, `app_name?`, `from?`, `to?`, `window_minutes?` (u32), `severity_min?`, `limit?` (u32), `events_per_anchor?` (u32) | `AiCorrelateResponse { window_minutes, severity_min, total_anchors, anchor_rows, anchor_limit, anchors_truncated, related_limit_per_anchor, total_related_events, anchors: [AiCorrelationAnchor], events_per_anchor_clamped_to? }` | 200, 400, 401, 503, 500 | Y | `events_per_anchor` clamped at **50** — see Response size caps. Correlates AI transcript anchors against system logs. |
 | GET | `/api/sessions/blocks` | read | query: `project?`, `tool?`, `from?`, `to?` | `UsageBlocksResponse { total_blocks, truncated, blocks: [UsageBlock] }` | 200, 400, 401, 503, 500 | Y | Time-bucketed usage. |
+| GET | `/api/usage` | read | query: `days?` (1-30, default 7) | `UsageSummary { since, until, days, totals, by_day, by_model, models_truncated }` from Claude Code OTLP cost and token metrics; days are UTC | 200, 400, 401, 503, 500 |
 | GET | `/api/sessions/context` | read | query: `project` (REQUIRED, non-empty — handler 400s on empty per eng-review #A7), `tool?`, `limit?` | `ProjectContextResponse { project, tools, sessions, hostnames, first_seen?, last_seen?, event_count, recent_entries_truncated, recent_entries: [LogEntry] }` | 200, 400, 401, 503, 500 | Y | Empty `project=` rejected with explicit 400. |
 | GET | `/api/sessions/tools` | read | query: `project?`, `from?`, `to?` | `ListAiToolsResponse { total_tools, truncated, tools: [AiToolEntry] }` | 200, 400, 401, 503, 500 | Y | Tool inventory. |
 | GET | `/api/sessions/projects` | read | query: `tool?`, `from?`, `to?` | `ListAiProjectsResponse { total_projects, truncated, projects: [AiProjectEntry] }` | 200, 400, 401, 503, 500 | Y | Project inventory. |
@@ -227,7 +228,7 @@ Inventory clients start at `/api/graph/entities`, follow `next_cursor` to exhaus
 | DELETE | `/api/agent-observatory/backfill/{job_id}` | **admin** | path: `job_id` (decimal Id) | `BackfillJob` (`status: "cancel_requested"` or `"cancelled"`) | 202, 400, 401, **403**, 404, **409**, 500 | **N** | Requests cooperative cancellation on an active backfill job. |
 | POST | `/api/agent-observatory/backfill/{job_id}/restart` | **admin** | path: `job_id` (decimal Id) | `{ job_id, status: "accepted" }` | 202, 400, 401, **403**, 404, **409**, 500 | **N** | Starts a new bounded backfill job with `restart_of_job_id` lineage from a failed or cancelled job. |
 
-**Total: 108 method/path bindings** (current surface registry, including syslog,
+**Total: 109 method/path bindings** (current surface registry, including syslog,
 surface-parity, AI, graph, compose, notification, error-ack, and DB routes;
 includes the 3 hook routes above, added alongside the `ai_hook_events`
 subsystem).
