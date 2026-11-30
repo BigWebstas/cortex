@@ -44,10 +44,10 @@ def main() -> int:
     denied_status, denied, _ = fetch(base + "/api/search?query=cortex-live")
     cross_status, _, cross_headers = fetch(base + "/app", {"Origin": "https://outside.invalid"})
     csp = headers.get("content-security-policy", "")
-    # Every script the investigation page loads, so neither storage APIs nor a
-    # credential can be baked into the shipped bundle.
+    # Every script the investigation page loads, so neither persistent storage
+    # nor a credential can be baked into the shipped bundle.
     bundle = b"\n".join(scripts)
-    forbidden = [term for term in (b"localStorage", b"sessionStorage", os.environ["LIVE_API_TOKEN"].encode(),
+    forbidden = [term for term in (b"localStorage", os.environ["LIVE_API_TOKEN"].encode(),
                                    os.environ["LIVE_CORTEX_TOKEN"].encode(), os.environ["LIVE_ADMIN_TOKEN"].encode())
                  if term in bundle]
     playwright_candidates = [
@@ -105,7 +105,11 @@ def main() -> int:
         if not browser_result.get("connected") or not browser_result.get("rendered") or not browser_result.get("successfulQuery"): failures.append("browser-rendered-query")
         if not any(word in (browser_result.get("authFailure") or "").lower() for word in ("unauthorized", "failed", "token")): failures.append("browser-auth-display")
         if not any(word in (browser_result.get("apiFailure") or "").lower() for word in ("failed", "error", "unable")): failures.append("browser-api-error-display")
-        if browser_result.get("storage") != {"local": {}, "session": {}}: failures.append("browser-storage")
+        # Only the connected API token may be saved, and only for the tab.
+        if browser_result.get("storage") != {"local": {}, "session": {"cortex.api-token": "<api-token>"}}:
+            failures.append("browser-storage")
+        if browser_result.get("storageAfterRejection") != {"local": {}, "session": {}}:
+            failures.append("browser-rejected-token-storage")
         # Expected fetch errors from the two deliberate failure scenarios are
         # retained but not counted as unexpected console errors.
         expected_statuses = [item for item in browser_result.get("responseFailures", [])
