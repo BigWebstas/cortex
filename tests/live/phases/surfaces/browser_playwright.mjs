@@ -15,6 +15,16 @@ page.on("response", response => {
   if (response.status() >= 400) responseFailures.push({status: response.status(), url: response.url()});
 });
 page.on("requestfailed", request => requestFailures.push({url: request.url(), error: request.failure()?.errorText || "unknown"}));
+// The evidence file must not hold the credential, so it is replaced by a marker.
+async function readStorage() {
+  const storage = await page.evaluate(() => ({local: {...localStorage}, session: {...sessionStorage}}));
+  for (const area of Object.values(storage)) {
+    for (const [key, value] of Object.entries(area)) {
+      if (value === process.env.LIVE_API_TOKEN) area[key] = "<api-token>";
+    }
+  }
+  return storage;
+}
 await page.goto(base + "/app/investigate/", {waitUntil: "networkidle"});
 await page.locator("#api-token").fill(process.env.LIVE_API_TOKEN);
 await page.locator("[data-token-form]").evaluate(form => form.requestSubmit());
@@ -44,6 +54,7 @@ const authResponse = await authResponsePromise;
 if (![401, 403].includes(authResponse.status())) throw new Error(`Invalid token was not rejected: ${authResponse.status()}`);
 await page.waitForFunction(() => document.querySelector("[data-answer-stack] h2")?.textContent === "Authentication rejected (401)");
 const authFailure = await page.locator("[data-answer-stack]").textContent();
+const storageAfterRejection = await readStorage();
 await page.route("**/api/v1/investigations/ask", route => route.abort("failed"));
 await page.locator("#api-token").fill(process.env.LIVE_API_TOKEN);
 await page.locator("[data-token-form]").evaluate(form => form.requestSubmit());
@@ -58,6 +69,6 @@ await page.waitForFunction(() => {
   return stack?.dataset.askState === "failed" && stack.querySelector("h2")?.textContent === "Ask failed";
 });
 const apiFailure = await page.locator("[data-answer-stack]").textContent();
-const storage = await page.evaluate(() => ({local: {...localStorage}, session: {...sessionStorage}}));
-process.stdout.write(JSON.stringify({connected, rendered, successfulQuery: true, authFailure, apiFailure, consoleErrors, responseFailures, requestFailures, storage}));
+const storage = await readStorage();
+process.stdout.write(JSON.stringify({connected, rendered, successfulQuery: true, authFailure, storageAfterRejection, apiFailure, consoleErrors, responseFailures, requestFailures, storage}));
 await browser.close();

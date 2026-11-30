@@ -1,6 +1,16 @@
 import { describe, expect, it, vi } from "vitest"
 
-import { createSession } from "../src/lib/observatory/session"
+import { TOKEN_STORAGE_KEY, type TokenStorage, createSession } from "../src/lib/observatory/session"
+
+function memoryStorage(): TokenStorage & { values: Map<string, string> } {
+  const values = new Map<string, string>()
+  return {
+    values,
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => void values.set(key, value),
+    removeItem: (key) => void values.delete(key),
+  }
+}
 
 describe("observatory session", () => {
   it("keeps the token out of the observable snapshot", () => {
@@ -58,5 +68,50 @@ describe("observatory session", () => {
     session.unauthorized(stale)
 
     expect(session.getToken()).toBe("second")
+  })
+
+  it("restores a saved token for the next page in the tab", () => {
+    const storage = memoryStorage()
+    createSession(storage).connect(" secret-token ")
+
+    const next = createSession(storage)
+
+    expect(next.getToken()).toBe("secret-token")
+    expect(next.getSnapshot().status).toBe("connected")
+    expect(next.getServerSnapshot().status).toBe("disconnected")
+  })
+
+  it("release aborts requests and keeps the saved token", () => {
+    const storage = memoryStorage()
+    const session = createSession(storage)
+    session.connect("secret-token")
+    const { signal } = session.getSnapshot()
+
+    session.release()
+
+    expect(signal.aborted).toBe(true)
+    expect(storage.values.get(TOKEN_STORAGE_KEY)).toBe("secret-token")
+  })
+
+  it.each(["clear", "unauthorized"] as const)("%s deletes the saved token", (action) => {
+    const storage = memoryStorage()
+    const session = createSession(storage)
+    session.connect("secret-token")
+
+    session[action]()
+
+    expect(storage.values.size).toBe(0)
+  })
+
+  it("keeps working when the browser blocks storage", () => {
+    const blocked = () => {
+      throw new Error("blocked")
+    }
+    const session = createSession({ getItem: blocked, setItem: blocked, removeItem: blocked })
+
+    session.connect("secret-token")
+    expect(session.getToken()).toBe("secret-token")
+    session.clear()
+    expect(session.getToken()).toBeNull()
   })
 })

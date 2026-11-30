@@ -47,5 +47,10 @@ test("lists unacknowledged errors and acknowledges one", async ({ page }) => {
   await acknowledge.click()
   await expect(page.getByText("No unacknowledged error signatures found.")).toBeVisible()
   expect(ackHeaders["x-cortex-admin-token"]).toBe("admin-token")
-  expect(await page.evaluate(() => localStorage.length + sessionStorage.length)).toBe(0)
+  // Only the API token is saved. The admin token is gone after a reload.
+  expect(await page.evaluate(() => Object.values(sessionStorage))).toEqual(["read-token"])
+  expect(await page.evaluate(() => localStorage.length)).toBe(0)
+  await page.reload()
+  await expect(page.getByRole("button", { name: "Clear token" })).toBeVisible()
+  await expect(page.getByLabel("Admin token (needed to acknowledge)")).toHaveValue("")
 })

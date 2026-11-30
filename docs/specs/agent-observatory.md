@@ -319,7 +319,7 @@ Deep links MUST return the correct exported HTML and survive reload.
 
 ### 12.3 Authentication
 
-The bearer token MUST remain in memory. Clearing or reloading the page MUST remove it. The app MUST NOT write the token to Web Storage, IndexedDB, cookies, URL, analytics, console, or error telemetry.
+The bearer token MAY be kept in per-tab `sessionStorage` so it survives reloads and page changes. Clearing it, or the server rejecting it, MUST remove it. The app MUST NOT write the token to `localStorage`, IndexedDB, cookies, URL, analytics, console, or error telemetry.
 
 ### 12.4 Aurora
 

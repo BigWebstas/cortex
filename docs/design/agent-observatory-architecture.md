@@ -52,7 +52,7 @@ Git watcher ──────────> repository tables ──────
 3. Every derived row has a deterministic versioned key.
 4. Every association records evidence kind, source identity, trust level, and confidence.
 5. A crash before cursor commit replays safely; a crash after cursor commit cannot lose committed materialization.
-6. Browser tokens live only in memory and are sent only in Authorization headers.
+6. Browser tokens live in memory and per-tab `sessionStorage`, and are sent only in Authorization headers.
 7. No production Node process is required.
 8. Missing provider telemetry never proves a session is inactive.
 9. Exact Git SHAs come only from Git object data, never command-string inference.
@@ -380,8 +380,8 @@ A Playwright listener fails the build on any CSP console violation.
 
 ## Security and privacy
 
-- Browser bearer token remains in React memory only.
-- No URL token, cookie conversion, localStorage, sessionStorage, HTML injection, or service-worker cache.
+- Browser bearer token is kept in memory and per-tab `sessionStorage`.
+- No URL token, cookie conversion, localStorage, HTML injection, or service-worker cache.
 - All source content passes existing scrubbing plus per-field size caps.
 - Full prompts, tool input/output, shell commands, usernames, paths, and emails are controlled by explicit privacy settings.
 - API list responses default to summaries; full event payload requires a detail request.
