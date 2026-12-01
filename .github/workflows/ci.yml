@@ -529,6 +529,7 @@ jobs:
           unset CORTEX_API_TOKEN NO_AUTH
           cargo test --lib --locked heartbeat_agent::native::tests
           cargo test --lib --locked setup::heartbeat_agent_env::tests::checkpoint_replacement_preserves_previous_content
+          cargo test --lib --locked setup_path
 
   ci-gate:
     name: CI Gate

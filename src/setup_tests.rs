@@ -493,6 +493,25 @@ fn ai_watch_service_unit_is_hardened_and_uses_absolute_exec() {
 }
 
 #[test]
+fn windows_setup_paths_allow_separators_and_spaces() {
+    let allowed = |path: &str| !path.chars().any(|ch| breaks_setup_path(ch, true));
+    assert!(allowed(r"C:\Users\me"));
+    assert!(allowed(r"\\?\C:\Users\John Smith\.local\bin\cortex.exe"));
+    assert!(allowed(r"C:\Users\O'Brien\.cortex"));
+    assert!(!allowed("C:\\Users\\a\"b"));
+    assert!(!allowed("C:\\Users\\a\nb"));
+    assert!(!allowed("C:\\Users\\a\u{2019}b"));
+}
+
+#[cfg(windows)]
+#[test]
+fn setup_path_value_accepts_native_windows_directories() {
+    let dir = tempfile::tempdir().unwrap();
+    assert!(setup_path_value(&dir.path().canonicalize().unwrap()).is_ok());
+}
+
+#[cfg(not(windows))]
+#[test]
 fn setup_path_value_rejects_unit_breaking_characters() {
     assert!(setup_path_value(std::path::Path::new("/home/me/cortex.db")).is_ok());
     assert!(setup_path_value(std::path::Path::new("/home/me/bad path/cortex.db")).is_err());

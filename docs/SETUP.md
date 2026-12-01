@@ -492,6 +492,35 @@ must fail closed without a macOS artifact and integrity-verifiable digest or
 signature. HTTPS alone does not prove artifact provenance. Do not claim
 auto-update until publication and the integrity chain are independently proven.
 
+## 11. Windows agent deployment script
+
+`scripts/windows/Deploy-CortexAgent.ps1` sets up one Windows x64 user without
+administrator rights. Copy the file to the machine, sign in as the user whose
+coding sessions should be collected, and run:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\Deploy-CortexAgent.ps1 -Server https://cortex.example.com
+```
+
+The Windows agent needs `v3.18.19-web` or a later build: upstream 3.18.1 has no
+Windows service support, and `v3.18.18-web` rejects Windows paths. By default the
+script downloads the `v3.18.19-web` package from
+`BigWebstas/cortex` releases (`-Repo` and `-Version` change this). `-Package PATH`
+installs a downloaded `cortex-windows-x86_64.zip` instead; keep its `.sha256`
+file beside it.
+
+It asks for the ingest token (`CORTEX_TOKEN` on the server); `-TokenFile PATH`
+supplies it without a prompt. It verifies the server and token, checks the
+package SHA-256, installs the `CortexHeartbeatAgent`
+scheduled task with heartbeats and transcript forwarding, and adds Claude Code
+OpenTelemetry settings without prompt or tool content. `-SkipTelemetry` leaves
+Claude Code unchanged, `-DryRun` shows the plan, and `-Remove` undoes the task
+and telemetry settings. Plain `http://` requires `-AllowHttp`.
+
+The task starts at user logon. Docker, journal, shell history, and agent command
+collection are not configured. The token is stored in
+`%USERPROFILE%\.cortex\heartbeat-agent.env` under the profile's permissions.
+
 ## Troubleshooting
 
 ### "Connection refused" on health check

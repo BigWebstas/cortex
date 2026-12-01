@@ -424,13 +424,25 @@ fn check_file_phase(name: &'static str, path: &Path, fix: &str) -> SetupPhase {
     }
 }
 
+/// Whether `ch` would break the service definitions that embed setup paths.
+///
+/// Unix paths are written unquoted into systemd units and Compose files. Windows
+/// paths only reach PowerShell single-quoted literals, where `\` and spaces are
+/// ordinary; PowerShell also treats typographic single quotes as delimiters.
+fn breaks_setup_path(ch: char, windows: bool) -> bool {
+    if ch.is_control() {
+        return true;
+    }
+    if windows {
+        matches!(ch, '"' | '\u{2018}'..='\u{201B}')
+    } else {
+        ch.is_whitespace() || matches!(ch, '"' | '\'' | '%' | '\\')
+    }
+}
+
 fn setup_path_value(path: &Path) -> io::Result<String> {
     let raw = path.display().to_string();
-    if raw.is_empty()
-        || raw.chars().any(|ch| {
-            ch.is_control() || ch.is_whitespace() || matches!(ch, '"' | '\'' | '%' | '\\')
-        })
-    {
+    if raw.is_empty() || raw.chars().any(|ch| breaks_setup_path(ch, cfg!(windows))) {
         return Err(io::Error::new(
             ErrorKind::InvalidInput,
             format!("unsupported character in setup path: {raw}"),
