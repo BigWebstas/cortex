@@ -21,6 +21,7 @@ Scripts support the binary-owned setup/runtime and repository validation. They a
 | `scripts/validate-marketplace.sh` | Plugin manifest/packaging constraints, including no lifecycle hooks |
 | `scripts/check-agent-observatory-contracts.sh` | Agent Observatory contract checks |
 | `scripts/ci/` | Path classification and CI helper logic |
+| `scripts/windows/Deploy-CortexAgent.ps1` | Per-user Windows host-agent and Claude Code telemetry deployment |
 
 Run Bash entrypoints with `bash scripts/<name>.sh`; individual Python helpers may be invoked by their wrapper. `lefthook.yml`, `Justfile`, and `xtask/src/pre_push.rs` determine which checks run for a change.
 
