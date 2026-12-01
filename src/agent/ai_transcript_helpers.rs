@@ -471,7 +471,7 @@ pub(super) fn attach_structured_events(
 }
 
 pub(super) fn safe_provenance_id(prefix: &str, value: Option<String>) -> Option<String> {
-    value.map(|value| format!("{prefix}:{}", sha256_id([value.as_bytes()])))
+    value.map(|value| crate::agent_observatory::identity::forwarded_provenance_id(prefix, &value))
 }
 
 pub(super) struct TranscriptRecordDetails {

@@ -23,6 +23,7 @@ mod services;
 pub(crate) mod skill_incident_findings;
 pub mod skill_signal_detectors;
 pub(crate) mod time;
+mod usage;
 mod watch_status;
 
 pub use crate::db::agent_observatory::{
@@ -287,6 +288,7 @@ pub use models::{
     topology_findings,
 };
 pub use services::wal_checkpoint_complete;
+pub use usage::{DEFAULT_USAGE_DAYS, MAX_USAGE_DAYS, UsageSummary};
 // Transport-facing constants re-exported so surfaces (mcp/schemas.rs) never
 // import db:: directly — app/ is the only db consumer (full-review AL1).
 pub(crate) use crate::db::{PATTERN_SCAN_LIMIT_MAX, SEVERITY_LEVELS};

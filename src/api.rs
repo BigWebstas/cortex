@@ -416,6 +416,7 @@ pub fn router(state: ApiState) -> anyhow::Result<Router> {
         .contract_route("GET /api/sessions/abuse", get(ai_abuse))
         .contract_route("GET /api/sessions/correlate", get(ai_correlate))
         .contract_route("GET /api/sessions/blocks", get(ai_blocks))
+        .contract_route("GET /api/usage", get(usage_summary))
         .contract_route("GET /api/sessions/context", get(ai_context))
         .contract_route("GET /api/sessions/tools", get(ai_tools))
         .contract_route("GET /api/sessions/projects", get(ai_projects))
@@ -2195,6 +2196,19 @@ async fn ai_blocks(
     Query(req): Query<UsageBlocksRequest>,
 ) -> impl IntoResponse {
     respond(state.service.usage_blocks(req).await)
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct UsageSummaryQuery {
+    days: Option<u32>,
+}
+
+async fn usage_summary(
+    State(state): State<ApiState>,
+    Query(query): Query<UsageSummaryQuery>,
+) -> impl IntoResponse {
+    respond(state.service.usage_summary(query.days).await)
 }
 
 async fn ai_context(

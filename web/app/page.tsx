@@ -79,6 +79,25 @@ export default function CortexAppPage() {
             </div>
           </CardContent>
         </Card>
+
+        <Card>
+          <CardContent className="p-5 grid gap-3 content-between h-full">
+            <div className="grid gap-1.5">
+              <Badge tone="info">Telemetry</Badge>
+              <h2 className="m-0 text-lg font-bold">Claude Code Usage</h2>
+              <p className="m-0 text-[13px] text-[var(--aurora-text-muted)]">
+                See tokens and estimated cost by model and by day.
+              </p>
+            </div>
+            <div>
+              <Button variant="neutral" asChild>
+                <Link className="no-underline" href="/usage/">
+                  Open Usage
+                </Link>
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
       </section>
     </WorkspaceShell>
   )

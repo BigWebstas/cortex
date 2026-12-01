@@ -1,6 +1,6 @@
 use super::{
-    IdentityError, MAX_EVENT_KEY_BYTES, actor_key, canonical_tool, event_key, repository_key,
-    run_key, worktree_key,
+    IdentityError, MAX_EVENT_KEY_BYTES, actor_key, canonical_tool, event_key,
+    forwarded_provenance_id, repository_key, run_key, worktree_key,
 };
 
 #[test]
@@ -157,4 +157,13 @@ fn property_style_vectors_are_stable_across_repeated_calls() {
             assert_eq!(run_key(host, tool, session).unwrap(), first);
         }
     }
+}
+
+#[test]
+fn forwarded_provenance_id_matches_the_shipped_agent_format() {
+    // Agents already in the field send this value; changing it would orphan runs.
+    assert_eq!(
+        forwarded_provenance_id("session", "abc"),
+        "session:sha256:dc1114cd074914bd872cc1f9a23ec910ea2203bc79779ab2e17da25782a624fc"
+    );
 }

@@ -72,3 +72,34 @@ fn bounded_metadata_remains_valid_json_when_payload_is_too_large() {
     assert_eq!(parsed["source_type"], "otlp");
     assert!(parsed["metadata_truncated"].as_bool().unwrap());
 }
+
+#[test]
+fn keeps_numeric_llm_token_counts_only() {
+    let value = attrs_to_metadata_object([
+        ("input_tokens", Value::from(120)),
+        ("cache_read_tokens", Value::String("5000".into())),
+        ("gen_ai.usage.output.tokens", Value::from(7)),
+        ("prompt_token_count", Value::from(3)),
+        ("access_token", Value::from(12345)),
+        ("api_token", Value::String("12345".into())),
+        ("refresh_tokens", Value::String("abc123".into())),
+        ("secret_tokens", Value::from(1)),
+        ("auth_tokens", Value::from(-1)),
+        ("session_tokens", Value::String("1234567890123456".into())),
+    ]);
+
+    assert_eq!(value["input_tokens"], 120);
+    assert_eq!(value["cache_read_tokens"], "5000");
+    assert_eq!(value["gen_ai.usage.output.tokens"], 7);
+    assert_eq!(value["prompt_token_count"], 3);
+    for key in [
+        "access_token",
+        "api_token",
+        "refresh_tokens",
+        "secret_tokens",
+        "auth_tokens",
+        "session_tokens",
+    ] {
+        assert_eq!(value[key], REDACTED, "{key}");
+    }
+}

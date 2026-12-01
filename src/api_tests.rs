@@ -15,9 +15,9 @@ use super::*;
 #[test]
 fn documented_rest_route_count_matches_router_registrations() {
     let binding_count = crate::surfaces::api_bindings().count();
-    assert_eq!(binding_count, 108, "update the documented API denominator");
-    assert!(include_str!("../docs/api.md").contains("108 method/path bindings total"));
-    assert!(include_str!("../docs/architecture.md").contains("(108 method/path bindings)"));
+    assert_eq!(binding_count, 109, "update the documented API denominator");
+    assert!(include_str!("../docs/api.md").contains("109 method/path bindings total"));
+    assert!(include_str!("../docs/architecture.md").contains("(109 method/path bindings)"));
 }
 
 /// Build the router for a test, layering a `MockConnectInfo` so handlers
@@ -1570,6 +1570,25 @@ async fn ai_blocks_returns_payload() {
 }
 
 #[tokio::test]
+async fn usage_summary_returns_totals_and_bounds_days() {
+    let (state, _pool, _dir) = test_state(Some("secret".into()));
+    let app = router(state).unwrap();
+    let (status, value) = get_json(app.clone(), "/api/usage", Some("secret")).await;
+    assert_eq!(status, axum::http::StatusCode::OK);
+    assert_eq!(value["days"], 7);
+    assert_eq!(value["totals"]["cost_usd"], 0.0);
+    assert!(value["by_day"].as_array().unwrap().is_empty());
+    for path in [
+        "/api/usage?days=0",
+        "/api/usage?days=31",
+        "/api/usage?bogus=1",
+    ] {
+        let (status, _) = get_json(app.clone(), path, Some("secret")).await;
+        assert_eq!(status, axum::http::StatusCode::BAD_REQUEST, "{path}");
+    }
+}
+
+#[tokio::test]
 async fn ai_context_rejects_missing_project() {
     let (state, _pool, _dir) = test_state(Some("secret".into()));
     let app = router(state).unwrap();
@@ -1658,6 +1677,7 @@ async fn ai_routes_require_bearer() {
         "/api/sessions/abuse",
         "/api/sessions/correlate",
         "/api/sessions/blocks",
+        "/api/usage",
         "/api/sessions/context?project=foo",
         "/api/sessions/tools",
         "/api/sessions/projects",

@@ -742,3 +742,146 @@ async fn trace_pool_exhaustion_returns_retryable_503_not_500() {
 
     drop(hog);
 }
+
+fn claude_metric(name: &str, temporality: i32, points: Vec<NumberDataPoint>) -> Metric {
+    Metric {
+        name: name.to_string(),
+        data: Some(opentelemetry_proto::tonic::metrics::v1::metric::Data::Sum(
+            opentelemetry_proto::tonic::metrics::v1::Sum {
+                data_points: points,
+                aggregation_temporality: temporality,
+                is_monotonic: true,
+            },
+        )),
+        ..Default::default()
+    }
+}
+
+fn claude_point(time: u64, session: &str, kind: Option<&str>, value: f64) -> NumberDataPoint {
+    let mut attributes = vec![
+        string_attribute("session.id", session.to_string()),
+        string_attribute("model", "claude-test".to_string()),
+    ];
+    if let Some(kind) = kind {
+        attributes.push(string_attribute("type", kind.to_string()));
+    }
+    NumberDataPoint {
+        attributes,
+        start_time_unix_nano: 1,
+        time_unix_nano: time,
+        value: Some(NumberValue::AsDouble(value)),
+        ..Default::default()
+    }
+}
+
+/// Claude Code metrics, from protobuf to both readers: the usage totals and the
+/// telemetry of a run whose session ID a host agent forwarded as a hash.
+#[tokio::test]
+async fn claude_metrics_reach_usage_totals_and_the_forwarded_run() {
+    const DAY: u64 = 86_400_000_000_000;
+    let day = 1_700_006_400_000_000_000_u64; // 2023-11-15T00:00:00Z
+    let test = state_with_token(None);
+    let delta = 1;
+    let cumulative = 2;
+    let request = ExportMetricsServiceRequest {
+        resource_metrics: vec![ResourceMetrics {
+            resource: Some(opentelemetry_proto::tonic::resource::v1::Resource {
+                attributes: vec![string_attribute("service.name", "claude-code".to_string())],
+                ..Default::default()
+            }),
+            scope_metrics: vec![ScopeMetrics {
+                scope: None,
+                metrics: vec![
+                    claude_metric(
+                        "claude_code.token.usage",
+                        delta,
+                        vec![
+                            claude_point(day + 1, "raw-session", Some("input"), 100.0),
+                            claude_point(day + 2, "raw-session", Some("input"), 20.0),
+                            claude_point(day + 3, "raw-session", Some("output"), 7.0),
+                            claude_point(day + 4, "raw-session", Some("cacheRead"), 5.0),
+                            claude_point(day + 5, "raw-session", Some("cacheCreation"), 3.0),
+                            claude_point(day + DAY, "other-session", Some("input"), 1.0),
+                        ],
+                    ),
+                    claude_metric(
+                        "claude_code.cost.usage",
+                        cumulative,
+                        vec![
+                            // Before the window: only the later increase counts.
+                            claude_point(day - 5, "raw-session", None, 1.0),
+                            claude_point(day + 6, "raw-session", None, 1.25),
+                            claude_point(day + 7, "raw-session", None, 1.75),
+                        ],
+                    ),
+                ],
+                schema_url: String::new(),
+            }],
+            schema_url: String::new(),
+        }],
+    };
+    let response = call_metrics(&test.state, protobuf_headers(None), request).await;
+    assert!(
+        decode_metric_response(response)
+            .await
+            .partial_success
+            .is_none()
+    );
+
+    let usage = crate::db::claude_usage(&test.pool, day as i64, (day + 2 * DAY) as i64).unwrap();
+    assert!((usage.totals.cost_usd - 0.75).abs() < 1e-9);
+    assert_eq!(usage.totals.input_tokens, 121);
+    assert_eq!(usage.totals.output_tokens, 7);
+    assert_eq!(usage.totals.cache_read_tokens, 5);
+    assert_eq!(usage.totals.cache_creation_tokens, 3);
+    assert_eq!(usage.totals.sessions, 2);
+    assert_eq!(
+        usage
+            .by_day
+            .iter()
+            .map(|group| (group.name.as_str(), group.totals.input_tokens))
+            .collect::<Vec<_>>(),
+        [("2023-11-16", 1), ("2023-11-15", 120)]
+    );
+    assert_eq!(usage.by_model.len(), 1);
+    assert_eq!(usage.by_model[0].name, "claude-test");
+    assert!(!usage.models_truncated);
+
+    let hashed =
+        crate::agent_observatory::identity::forwarded_provenance_id("session", "raw-session");
+    let insert_run = |key: &str, host: &str| {
+        test.pool
+            .get()
+            .unwrap()
+            .execute(
+                "INSERT INTO agent_runs(run_key,native_session_id,tool,hostname,status,
+                     status_observed_at,started_at,last_activity_at)
+                 VALUES(?1,?2,'claude',?3,'active','2023-11-15T00:00:00Z',
+                     '2023-11-15T00:00:00Z','2023-11-15T00:00:00Z')",
+                rusqlite::params![key, hashed, host],
+            )
+            .unwrap();
+    };
+    insert_run("run-one", "agent-shared_bearer");
+    let metrics = || {
+        use crate::db::agent_observatory as ao;
+        let (id, identity) = ao::resolve_observatory_run(&test.pool, "run-one")
+            .unwrap()
+            .unwrap();
+        ao::list_observatory_metrics(
+            &test.pool,
+            id,
+            &identity,
+            &Default::default(),
+            None,
+            100,
+            i64::MAX,
+        )
+        .unwrap()
+    };
+    // Five token points and three cost points; the other session stays out.
+    assert_eq!(metrics().len(), 8);
+    // The same hashed session on a second host is ambiguous.
+    insert_run("run-two", "agent-other");
+    assert!(metrics().is_empty());
+}

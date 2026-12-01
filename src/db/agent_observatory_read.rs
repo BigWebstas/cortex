@@ -6,8 +6,11 @@ use rusqlite::{OptionalExtension, Row, params_from_iter, types::Value};
 #[path = "agent_observatory_read_cursor.rs"]
 mod cursor;
 use cursor::{bounded_limit, int_cursor, push_filter, text_cursor};
+#[path = "agent_observatory_read_metrics.rs"]
+mod metrics;
 #[path = "agent_observatory_read_models.rs"]
 mod models;
+pub use metrics::list_observatory_metrics;
 pub use models::*;
 
 pub fn list_observatory_repositories(
@@ -654,63 +657,6 @@ pub fn list_observatory_spans(
         .collect::<rusqlite::Result<_>>()
         .context("list observatory spans")
 }
-pub fn list_observatory_metrics(
-    pool: &DbPool,
-    run_id: i64,
-    identity: &RunTelemetryIdentity,
-    q: &TelemetryQuery,
-    cursor: Option<(i64, i64)>,
-    limit: usize,
-    high_water: i64,
-) -> Result<Vec<ObservatoryMetricRow>> {
-    let conn = pool.get()?;
-    let mut values = vec![
-        run_id.into(),
-        identity.hostname.clone().into(),
-        identity.native_session_id.clone().into(),
-        identity.tool.clone().into(),
-        identity.provider_tool.clone().unwrap_or_default().into(),
-    ];
-    let mut sql="SELECT id,point_key,metric_name,description,unit,instrument_kind,start_time_unix_nano,time_unix_nano,value_json,attributes_json,exemplars_json FROM otel_metric_points WHERE (run_id=? OR (run_id IS NULL AND hostname=? AND ai_session_id=? AND (ai_tool=? OR ai_tool=?) AND (SELECT COUNT(*) FROM agent_runs ar WHERE ar.hostname=otel_metric_points.hostname AND ar.native_session_id=otel_metric_points.ai_session_id AND (ar.tool=otel_metric_points.ai_tool OR ar.provider_tool=otel_metric_points.ai_tool))=1))".to_string();
-    push_filter(&mut sql, &mut values, "id <= ?", high_water);
-    if let Some(v) = &q.metric_name {
-        push_filter(&mut sql, &mut values, "metric_name=?", v.clone());
-    }
-    if let Some(v) = q.since_nano {
-        push_filter(&mut sql, &mut values, "time_unix_nano>=?", v);
-    }
-    if let Some(v) = q.until_nano {
-        push_filter(&mut sql, &mut values, "time_unix_nano<=?", v);
-    }
-    int_cursor(
-        &mut sql,
-        &mut values,
-        ("time_unix_nano", "id"),
-        cursor,
-        false,
-    );
-    sql.push_str(" ORDER BY time_unix_nano DESC,id DESC LIMIT ?");
-    values.push(((bounded_limit(limit, 500) + 1) as i64).into());
-    conn.prepare(&sql)?
-        .query_map(params_from_iter(values), |r| {
-            Ok(ObservatoryMetricRow {
-                id: r.get(0)?,
-                point_key: r.get(1)?,
-                metric_name: r.get(2)?,
-                description: r.get(3)?,
-                unit: r.get(4)?,
-                instrument_kind: r.get(5)?,
-                start_time_unix_nano: r.get(6)?,
-                time_unix_nano: r.get(7)?,
-                value_json: r.get(8)?,
-                attributes_json: r.get(9)?,
-                exemplars_json: r.get(10)?,
-            })
-        })?
-        .collect::<rusqlite::Result<_>>()
-        .context("list observatory metrics")
-}
-
 #[cfg(test)]
 #[path = "agent_observatory_read_tests.rs"]
 mod tests;

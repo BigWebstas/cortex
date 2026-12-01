@@ -2,6 +2,8 @@
 
 use std::fmt;
 
+use sha2::{Digest, Sha256};
+
 /// Maximum encoded projected-event key size from the Agent Observatory contract.
 pub const MAX_EVENT_KEY_BYTES: usize = 1024;
 
@@ -74,6 +76,16 @@ pub fn canonical_tool(tool: &str) -> Result<String, IdentityError> {
         return Err(IdentityError::Empty("tool"));
     }
     Ok(format!("unknown:{source}"))
+}
+
+/// The opaque identifier a host agent forwards in place of a raw transcript
+/// value: `<prefix>:sha256:<hex>`. Telemetry carries the raw provider session
+/// ID, so readers apply the same function to relate it to a forwarded run.
+pub(crate) fn forwarded_provenance_id(prefix: &str, value: &str) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(value.as_bytes());
+    hasher.update([0]);
+    format!("{prefix}:sha256:{:x}", hasher.finalize())
 }
 
 /// Build the version-one run identity from host, canonical tool, and native session.

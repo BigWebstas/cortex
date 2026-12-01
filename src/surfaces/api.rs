@@ -366,6 +366,7 @@ pub(super) const API_SURFACE_SPECS: &[SurfaceSpec] = &[
     api!("/api/sessions/abuse", Sessions, Canonical, Read),
     api!("/api/sessions/correlate", Sessions, Canonical, Read),
     api!("/api/sessions/blocks", Sessions, Canonical, Read),
+    api!("/api/usage", Sessions, Canonical, Read),
     api!("/api/sessions/context", Sessions, Canonical, Read),
     api!("/api/sessions/tools", Sessions, Canonical, Read),
     api!("/api/sessions/projects", Sessions, Canonical, Read),

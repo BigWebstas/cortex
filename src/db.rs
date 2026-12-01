@@ -33,6 +33,7 @@ mod mcp_incident_evidence;
 mod mcp_incidents;
 mod models;
 pub(crate) mod notifications;
+mod otel_usage;
 pub mod otlp_metrics;
 pub mod otlp_traces;
 mod pool;
@@ -137,6 +138,7 @@ pub use models::{
     TopicGraphInputs,
 };
 pub use models::{StorageBudgetState, StorageEnforcementOutcome};
+pub use otel_usage::{UsageBreakdown, claude_usage};
 #[cfg(test)]
 pub use pool::KNOWN_SCHEMA_VERSION;
 pub use pool::{

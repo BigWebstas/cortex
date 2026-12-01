@@ -77,7 +77,7 @@ where
 }
 
 fn sanitize_value(value: Value, key: Option<&str>) -> Value {
-    if key.is_some_and(is_sensitive_key) {
+    if key.is_some_and(|key| is_sensitive_key(key) && !is_token_count(key, &value)) {
         return Value::String(REDACTED.to_string());
     }
 
@@ -130,6 +130,25 @@ fn is_sensitive_key(key: &str) -> bool {
         || normalized.contains("api_key")
         || normalized.contains("apikey")
         || normalized.contains("access_key")
+}
+
+/// Whether `key`/`value` is an LLM usage counter such as `input_tokens`, which
+/// the broad `token` rule would otherwise redact. Both halves must hold: a
+/// counter-shaped key with no other credential word, and a plain number.
+fn is_token_count(key: &str, value: &Value) -> bool {
+    let normalized = key.to_ascii_lowercase();
+    let counter_key = (normalized.ends_with("_tokens")
+        || normalized.ends_with(".tokens")
+        || normalized.ends_with("_token_count"))
+        && !is_sensitive_key(&normalized.replace("token", ""));
+    let counter_value = match value {
+        Value::Number(number) => number.is_u64(),
+        Value::String(text) => {
+            (1..=15).contains(&text.len()) && text.bytes().all(|byte| byte.is_ascii_digit())
+        }
+        _ => false,
+    };
+    counter_key && counter_value
 }
 
 fn truncate_chars(value: &str, max: usize) -> String {

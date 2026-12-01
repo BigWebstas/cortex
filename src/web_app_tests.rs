@@ -126,6 +126,8 @@ async fn embedded_next_bundle_routes_and_conditional_etag_work() {
         "/app/agents/",
         "/app/errors",
         "/app/errors/",
+        "/app/usage",
+        "/app/usage/",
     ] {
         let response = get(route).await;
         assert_eq!(response.status(), StatusCode::OK, "{route}");
@@ -199,6 +201,11 @@ async fn next_workspace_sources_avoid_unsafe_html_sinks_and_token_storage() {
         (
             "errors-workspace.tsx",
             include_str!("../web/src/components/errors/errors-workspace.tsx"),
+        ),
+        ("usage/api.ts", include_str!("../web/src/lib/usage/api.ts")),
+        (
+            "usage-workspace.tsx",
+            include_str!("../web/src/components/usage/usage-workspace.tsx"),
         ),
     ];
 
