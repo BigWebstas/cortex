@@ -18,7 +18,7 @@ src/db/graph.rs	2837	db::graph	Existing module baseline; extract new responsibil
 src/db/graph_inventory.rs	708	db::graph_inventory	Existing module baseline; extract new responsibilities into sibling modules
 src/db/heartbeat.rs	690	db::heartbeat	Existing module baseline; extract new responsibilities into sibling modules
 src/db/maintenance.rs	1142	db::maintenance	Existing module baseline; extract new responsibilities into sibling modules
-src/db/pool.rs	3723	db::pool	Existing module baseline; extract new responsibilities into sibling modules
+src/db/pool.rs	3677	db::pool	Existing module baseline; extract new responsibilities into sibling modules
 src/db/queries.rs	3588	db::queries	Existing module baseline; extract new responsibilities into sibling modules
 src/doctor.rs	1152	doctor	Existing module baseline; extract new responsibilities into sibling modules
 src/heartbeat.rs	1032	heartbeat	Existing module baseline; extract new responsibilities into sibling modules

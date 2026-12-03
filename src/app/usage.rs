@@ -1,10 +1,10 @@
-//! Claude Code usage totals for the REST API and web Usage page.
+//! Claude Code and Antigravity usage totals for the REST API and web Usage page.
 
 use chrono::{Duration, SecondsFormat, Utc};
 use serde::Serialize;
 
 use super::{CortexService, ServiceError, ServiceResult};
-use crate::db::{UsageBreakdown, claude_usage};
+use crate::db::{TokenUsageBreakdown, UsageBreakdown, antigravity_usage, claude_usage};
 
 pub const DEFAULT_USAGE_DAYS: u32 = 7;
 /// Matches the default metric retention.
@@ -17,6 +17,8 @@ pub struct UsageSummary {
     pub days: u32,
     #[serde(flatten)]
     pub breakdown: UsageBreakdown,
+    /// Token counts from Antigravity transcripts; it reports no cost.
+    pub antigravity: TokenUsageBreakdown,
 }
 
 impl CortexService {
@@ -34,16 +36,23 @@ impl CortexService {
             .timestamp_nanos_opt()
             .zip(until.timestamp_nanos_opt())
             .ok_or_else(|| ServiceError::InvalidInput("clock out of range".into()))?;
-        let breakdown = self
+        let since_text = since.to_rfc3339_opts(SecondsFormat::Millis, true);
+        let until_text = until.to_rfc3339_opts(SecondsFormat::Millis, true);
+        let (since_query, until_query) = (since_text.clone(), until_text.clone());
+        let (breakdown, antigravity) = self
             .run_db("usage_summary", move |pool| {
-                claude_usage(pool, since_nano, until_nano)
+                Ok((
+                    claude_usage(pool, since_nano, until_nano)?,
+                    antigravity_usage(pool, &since_query, &until_query)?,
+                ))
             })
             .await?;
         Ok(UsageSummary {
-            since: since.to_rfc3339_opts(SecondsFormat::Millis, true),
-            until: until.to_rfc3339_opts(SecondsFormat::Millis, true),
+            since: since_text,
+            until: until_text,
             days,
             breakdown,
+            antigravity,
         })
     }
 }

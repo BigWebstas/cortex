@@ -11,6 +11,8 @@ import { AuthProvider, useAuth } from "../../lib/observatory/auth-context"
 import {
   USAGE_RANGES,
   UsageApiError,
+  type TokenGroup,
+  type TokenUsage,
   type UsageGroup,
   type UsageRange,
   type UsageSummary,
@@ -138,16 +140,112 @@ function Usage() {
 }
 
 function Summary({ data }: { data: UsageSummary }) {
+  return (
+    <>
+      <section className="grid gap-3" aria-labelledby="usage-claude">
+        <h2 id="usage-claude" className="m-0 text-lg font-bold">
+          Claude Code
+        </h2>
+        <ClaudeSummary data={data} />
+      </section>
+      {data.antigravity && (
+        <section className="grid gap-3" aria-labelledby="usage-antigravity">
+          <h2 id="usage-antigravity" className="m-0 text-lg font-bold">
+            Antigravity
+          </h2>
+          <AntigravitySummary data={data.antigravity} />
+        </section>
+      )}
+    </>
+  )
+}
+
+function Empty({ children }: { children: string }) {
+  return (
+    <Card>
+      <CardContent className="p-5">
+        <p className="m-0 text-sm">{children}</p>
+      </CardContent>
+    </Card>
+  )
+}
+
+function Stats({ stats }: { stats: string[][] }) {
+  return (
+    <dl className="m-0 grid grid-cols-2 gap-3 lg:grid-cols-3">
+      {stats.map(([label, value]) => (
+        <div key={label} className="aurora-surface p-4 grid gap-1">
+          <dt className="aurora-meta-label">{label}</dt>
+          <dd className="m-0 text-xl font-bold break-words">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+function AntigravitySummary({ data }: { data: TokenUsage }) {
   if (data.by_day.length === 0) {
     return (
-      <Card>
-        <CardContent className="p-5">
-          <p className="m-0 text-sm">
-            No Claude Code usage metrics in this range. Enable Claude Code telemetry and point it at
-            this server.
-          </p>
-        </CardContent>
-      </Card>
+      <Empty>
+        No Antigravity usage in this range. Run the Cortex agent with transcript forwarding on a
+        machine that uses Antigravity.
+      </Empty>
+    )
+  }
+  const { totals } = data
+  return (
+    <>
+      <Stats
+        stats={[
+          ["Model calls", formatCount(totals.requests)],
+          ["Sessions", formatCount(totals.sessions)],
+          ["Input tokens", formatCount(totals.input_tokens)],
+          ["Output tokens", formatCount(totals.output_tokens)],
+          ["Cache read tokens", formatCount(totals.cache_read_tokens)],
+        ]}
+      />
+      <TokenBreakdown title="Antigravity by model" column="Model" groups={data.by_model} />
+      {data.models_truncated && (
+        <Banner variant="warn" description="Only the models with the most tokens are listed. Totals include all of them." />
+      )}
+      <TokenBreakdown title="Antigravity by day (UTC)" column="Day" groups={data.by_day} />
+    </>
+  )
+}
+
+function TokenBreakdown({ title, column, groups }: { title: string; column: string; groups: TokenGroup[] }) {
+  return (
+    <section className="grid gap-2" aria-label={title}>
+      <h3 className="aurora-text-eyebrow m-0">{title}</h3>
+      <DataTable
+        data={groups.map((group) => ({
+          name: group.name,
+          calls: formatCount(group.requests),
+          sessions: formatCount(group.sessions),
+          input: formatCount(group.input_tokens),
+          output: formatCount(group.output_tokens),
+          cacheRead: formatCount(group.cache_read_tokens),
+        }))}
+        columns={[
+          { key: "name", label: column, sortable: true },
+          { key: "calls", label: "Calls" },
+          { key: "sessions", label: "Sessions" },
+          { key: "input", label: "Input" },
+          { key: "output", label: "Output" },
+          { key: "cacheRead", label: "Cache read" },
+        ]}
+      />
+    </section>
+  )
+}
+
+function ClaudeSummary({ data }: { data: UsageSummary }) {
+  if (data.by_day.length === 0) {
+    return (
+      <Empty>
+        No Claude Code usage metrics in this range. Enable Claude Code telemetry and point it at
+        this server.
+      </Empty>
     )
   }
   const { totals } = data
@@ -161,14 +259,7 @@ function Summary({ data }: { data: UsageSummary }) {
   ]
   return (
     <>
-      <dl className="m-0 grid grid-cols-2 gap-3 lg:grid-cols-3">
-        {stats.map(([label, value]) => (
-          <div key={label} className="aurora-surface p-4 grid gap-1">
-            <dt className="aurora-meta-label">{label}</dt>
-            <dd className="m-0 text-xl font-bold break-words">{value}</dd>
-          </div>
-        ))}
-      </dl>
+      <Stats stats={stats} />
       <Breakdown title="By model" column="Model" groups={data.by_model} />
       {data.models_truncated && (
         <Banner variant="warn" description="Only the most expensive models are listed. Totals include all of them." />
@@ -181,7 +272,7 @@ function Summary({ data }: { data: UsageSummary }) {
 function Breakdown({ title, column, groups }: { title: string; column: string; groups: UsageGroup[] }) {
   return (
     <section className="grid gap-2" aria-label={title}>
-      <h2 className="aurora-text-eyebrow m-0">{title}</h2>
+      <h3 className="aurora-text-eyebrow m-0">{title}</h3>
       <DataTable
         data={groups.map((group) => ({
           name: group.name,

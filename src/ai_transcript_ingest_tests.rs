@@ -1397,3 +1397,134 @@ async fn forwarded_plain_marker_text_is_not_completed_read_evidence() {
         .unwrap();
     assert_eq!(counts, (3, 0));
 }
+
+fn antigravity_record() -> serde_json::Value {
+    let mut record = sample_record();
+    record["envelope"]["source"]["provider"] = json!("antigravity");
+    record
+}
+
+fn usage_json(input: u64, model: Option<&str>) -> serde_json::Value {
+    json!({
+        "input_tokens": input,
+        "output_tokens": 20,
+        "cache_read_tokens": 300,
+        "model": model,
+    })
+}
+
+fn usage_rows(dir: &tempfile::TempDir) -> Vec<(String, i64, i64, i64, Option<String>)> {
+    let conn = rusqlite::Connection::open(dir.path().join("ai-transcript-ingest-test.db")).unwrap();
+    let mut statement = conn
+        .prepare(
+            "SELECT ai_tool, input_tokens, output_tokens, cache_read_tokens, model
+             FROM ai_usage_events ORDER BY log_id",
+        )
+        .unwrap();
+    statement
+        .query_map([], |row| {
+            Ok((
+                row.get(0)?,
+                row.get(1)?,
+                row.get(2)?,
+                row.get(3)?,
+                row.get(4)?,
+            ))
+        })
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap()
+}
+
+#[tokio::test]
+async fn forwarded_antigravity_usage_is_stored_once() {
+    let (app, dir) = test_app(Some("secret"));
+    let mut record = antigravity_record();
+    record["envelope"]["usage"] = usage_json(1_000, Some("gemini-x"));
+    let body = json!({"records": [record]}).to_string();
+    for _ in 0..2 {
+        let response = app
+            .clone()
+            .oneshot(transcript_request(body.clone()))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+    }
+    assert_eq!(
+        usage_rows(&dir),
+        [(
+            "antigravity".to_string(),
+            1_000,
+            20,
+            300,
+            Some("gemini-x".to_string())
+        )]
+    );
+}
+
+#[tokio::test]
+async fn older_antigravity_receipt_accepts_usage_on_replay() {
+    let (app, dir) = test_app(Some("secret"));
+    let old = antigravity_record();
+    let old_body = json!({"records": [old.clone()]}).to_string();
+    assert_eq!(
+        app.clone()
+            .oneshot(transcript_request(old_body))
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::OK
+    );
+    assert!(usage_rows(&dir).is_empty());
+
+    let mut upgraded = old;
+    upgraded["envelope"]["usage"] = usage_json(500, None);
+    let upgraded_body = json!({"records": [upgraded.clone()]}).to_string();
+    for _ in 0..2 {
+        assert_eq!(
+            app.clone()
+                .oneshot(transcript_request(upgraded_body.clone()))
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::OK
+        );
+    }
+    assert_eq!(usage_rows(&dir).len(), 1);
+    let conn = rusqlite::Connection::open(dir.path().join("ai-transcript-ingest-test.db")).unwrap();
+    assert_eq!(
+        conn.query_row("SELECT COUNT(*) FROM logs", [], |row| row.get::<_, i64>(0))
+            .unwrap(),
+        1
+    );
+
+    // Different counts for an already-enriched record are not accepted.
+    upgraded["envelope"]["usage"] = usage_json(501, None);
+    assert_eq!(
+        app.oneshot(transcript_request(
+            json!({"records": [upgraded]}).to_string()
+        ))
+        .await
+        .unwrap()
+        .status(),
+        StatusCode::CONFLICT
+    );
+}
+
+#[tokio::test]
+async fn usage_is_refused_for_other_providers_and_impossible_counts() {
+    let (app, dir) = test_app(Some("secret"));
+    let mut other = sample_record();
+    other["envelope"]["usage"] = usage_json(1, None);
+    let mut huge = antigravity_record();
+    huge["envelope"]["usage"] = usage_json(u64::MAX, None);
+    for record in [other, huge] {
+        let response = app
+            .clone()
+            .oneshot(transcript_request(json!({"records": [record]}).to_string()))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    }
+    assert!(usage_rows(&dir).is_empty());
+}

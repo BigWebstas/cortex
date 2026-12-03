@@ -22,7 +22,9 @@ mod hook_incident_evidence;
 mod hook_incidents;
 mod incident_anchors;
 mod ingest;
+mod legacy_column_migrations;
 pub(crate) use ingest::{TRANSIENT_SQLITE_RETRY_DELAYS_MS, is_transient_sqlite_lock};
+mod ai_usage;
 pub mod host_attribution;
 mod host_metrics;
 mod ingest_health;
@@ -53,6 +55,8 @@ pub use agent_observatory_budget::{
     observatory_detail_budget_bytes,
 };
 pub use agent_observatory_retention::{ObservatoryRetentionOptions, purge_agent_observatory};
+pub(crate) use ai_usage::insert_usage_event_in_tx;
+pub use ai_usage::{ANTIGRAVITY, TokenUsageBreakdown, UsageEventInsert, antigravity_usage};
 pub(crate) use analytics::PATTERN_SCAN_LIMIT_MAX;
 pub use analytics::{
     AnomalyEntry, AppEntry, Bucket, ClockSkewEntry, ContextRef, IngestRateBuckets,

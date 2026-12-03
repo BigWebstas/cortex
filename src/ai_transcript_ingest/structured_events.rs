@@ -87,5 +87,20 @@ pub(super) fn insert_forwarded_events_in_tx(
         })
         .collect::<Vec<_>>();
     db::insert_hook_events_in_tx(tx, &hook_events)?;
+    if let Some(usage) = &envelope.usage {
+        db::insert_usage_event_in_tx(
+            tx,
+            &db::UsageEventInsert {
+                log_id: context.log_id,
+                ai_tool: context.ai_tool.clone(),
+                ai_session_id: context.ai_session_id.clone(),
+                timestamp: context.timestamp.clone(),
+                model: usage.model.clone(),
+                input_tokens: usage.input_tokens,
+                output_tokens: usage.output_tokens,
+                cache_read_tokens: usage.cache_read_tokens,
+            },
+        )?;
+    }
     Ok(())
 }

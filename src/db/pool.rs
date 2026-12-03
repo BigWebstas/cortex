@@ -26,6 +26,7 @@ use scheduled_thread_pool::ScheduledThreadPool;
 use std::sync::{Arc, OnceLock};
 use std::time::Instant;
 
+use super::legacy_column_migrations::{apply_migration_13, apply_migration_22};
 use crate::config::StorageConfig;
 
 pub type DbPool = Pool<SqliteConnectionManager>;
@@ -258,7 +259,7 @@ pub(crate) fn try_write_conn_for(
     }
 }
 
-pub const KNOWN_SCHEMA_VERSION: i64 = 63;
+pub const KNOWN_SCHEMA_VERSION: i64 = 64;
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct SchemaVersionInfo {
@@ -3678,6 +3679,14 @@ pub fn init_pool(config: &StorageConfig) -> Result<DbPool> {
         tracing::info!("Migration 63: forwarded device attribution projection ready");
     }
 
+    // Migration 64: token counts that providers report per model call.
+    if !migration_applied(&conn, 64)? {
+        let tx = conn.transaction()?;
+        super::ai_usage::install_schema(&tx)?;
+        tx.execute("INSERT INTO schema_migrations(version) VALUES(64)", [])?;
+        tx.commit()?;
+    }
+
     // Recreate additive expiry coupling after historical dependency repair.
     super::host_attribution::install_lineage_expiry_trigger(&conn)?;
 
@@ -3839,7 +3848,7 @@ fn column_exists(conn: &Connection, table: &str, column: &str) -> rusqlite::Resu
     .map(|count| count > 0)
 }
 
-fn add_column_if_missing(
+pub(super) fn add_column_if_missing(
     conn: &Connection,
     table: &str,
     column: &str,
@@ -4170,81 +4179,6 @@ pub fn backfill_inventory_stats(pool: &DbPool) -> Result<()> {
             "Inventory stats backfill chunk completed"
         );
         std::thread::sleep(BETWEEN_CHUNKS);
-    }
-}
-
-fn apply_migration_13(conn: &Connection) -> rusqlite::Result<()> {
-    // Explicit transaction keeps index/version updates atomic, while each ALTER is
-    // guarded so manually repaired or partially migrated DBs can converge instead
-    // of failing on duplicate columns with no version row.
-    conn.execute_batch("BEGIN IMMEDIATE;")?;
-    let result = (|| {
-        add_column_if_missing(conn, "logs", "http_status", "INTEGER")?;
-        add_column_if_missing(conn, "logs", "auth_outcome", "TEXT")?;
-        add_column_if_missing(conn, "logs", "dns_blocked", "INTEGER")?;
-        add_column_if_missing(conn, "logs", "event_action", "TEXT")?;
-        add_column_if_missing(conn, "logs", "parse_error", "TEXT")?;
-        conn.execute_batch(
-            "CREATE INDEX IF NOT EXISTS idx_logs_http_status_time
-                 ON logs(http_status, timestamp) WHERE http_status IS NOT NULL;
-             CREATE INDEX IF NOT EXISTS idx_logs_auth_outcome_time
-                 ON logs(auth_outcome, timestamp) WHERE auth_outcome IS NOT NULL;
-             CREATE INDEX IF NOT EXISTS idx_logs_dns_blocked_time
-                 ON logs(dns_blocked, timestamp) WHERE dns_blocked IS NOT NULL;
-             CREATE INDEX IF NOT EXISTS idx_logs_event_action_time
-                 ON logs(event_action, timestamp) WHERE event_action IS NOT NULL;
-             INSERT OR IGNORE INTO schema_migrations (version) VALUES (13);",
-        )
-    })();
-
-    match result {
-        Ok(()) => conn.execute_batch("COMMIT;"),
-        Err(error) => {
-            let _ = conn.execute_batch("ROLLBACK;");
-            Err(error)
-        }
-    }
-}
-
-// Migration 22: source watermark for the AI session rollup (bead cortex-g33v).
-// The background refresh recomputed the full GROUP-BY over `logs` every cadence
-// even when no AI rows had changed. These two columns record the source-side
-// `(COUNT(*), MAX(id))` of AI rows captured by the last refresh; the refresh
-// task compares the live watermark against them and skips the recompute when
-// nothing changed. Both default to 0 so the first post-migration refresh always
-// runs (live watermark > 0 whenever AI rows exist, and `refreshed_at` is still
-// NULL regardless).
-//
-// Wrapped in an explicit BEGIN IMMEDIATE / COMMIT-or-ROLLBACK transaction so a
-// crash between the two ALTERs and the version marker rolls back BOTH columns
-// and the marker atomically — the previous bare `execute_batch` auto-committed
-// each statement, leaving a half-applied DB that bricked `init_pool` on restart
-// with "duplicate column name". Each ALTER is guarded with `add_column_if_missing`
-// so a partially-applied DB (columns present, marker absent) converges on retry.
-fn apply_migration_22(conn: &Connection) -> rusqlite::Result<()> {
-    conn.execute_batch("BEGIN IMMEDIATE;")?;
-    let result = (|| {
-        add_column_if_missing(
-            conn,
-            "ai_session_rollup_meta",
-            "source_row_count",
-            "INTEGER NOT NULL DEFAULT 0",
-        )?;
-        add_column_if_missing(
-            conn,
-            "ai_session_rollup_meta",
-            "source_max_id",
-            "INTEGER NOT NULL DEFAULT 0",
-        )?;
-        conn.execute_batch("INSERT OR IGNORE INTO schema_migrations (version) VALUES (22);")
-    })();
-
-    match result {
-        Ok(()) => conn.execute_batch("COMMIT;"),
-        Err(error) => {
-            let _ = conn.execute_batch("ROLLBACK;");
-            Err(error)
-        }
     }
 }
 

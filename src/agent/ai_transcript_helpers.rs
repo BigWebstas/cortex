@@ -567,6 +567,7 @@ pub(super) fn transcript_record(
             diagnostics: details.diagnostics,
             mcp_events: Vec::new(),
             hook_events: Vec::new(),
+            usage: None,
         },
     }
 }

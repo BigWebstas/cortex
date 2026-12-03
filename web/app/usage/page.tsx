@@ -10,10 +10,11 @@ export default function UsagePage() {
     <WorkspaceShell activeRoute="usage">
       <header className="aurora-surface p-5 grid gap-2">
         <span className="aurora-meta-label">Telemetry</span>
-        <h1 className="m-0 text-2xl font-extrabold">Claude Code usage</h1>
+        <h1 className="m-0 text-2xl font-extrabold">Claude Code and Antigravity usage</h1>
         <p className="m-0 text-[13px] text-[var(--aurora-text-muted)] max-w-2xl">
-          Tokens and cost from the metrics Claude Code sends to Cortex. Costs are Claude Code&apos;s
-          own estimates, not a bill, and subscription plan limits are not shown.
+          Claude Code tokens and cost come from the metrics it sends to Cortex; costs are its own
+          estimates, not a bill, and subscription plan limits are not shown. Antigravity tokens come
+          from its transcripts, forwarded by the Cortex agent. Antigravity reports no cost.
         </p>
       </header>
       <UsageWorkspace />

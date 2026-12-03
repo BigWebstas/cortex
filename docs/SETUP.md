@@ -202,6 +202,13 @@ brain artifacts. Skill, MCP, and hook lanes are reported according to what the
 provider projection actually contains; Cortex does not infer unsupported
 events.
 
+A forwarding agent also sends each Antigravity model step's token counts
+(input, output and cache-read) and model name, never its content. They appear in
+the Usage page and `GET /api/usage` as token counts only, because Antigravity
+reports no cost. Update the server before the agents: an older server rejects
+the extra field. After an agent upgrade it sends every Antigravity transcript
+once more so earlier steps gain their counts without being duplicated.
+
 On Linux, `cortex setup sessions-watch-service install` grants the hardened
 user service read-only access to all five provider root families above. The
 watcher resolves its watch targets once at startup and refuses to start when no
