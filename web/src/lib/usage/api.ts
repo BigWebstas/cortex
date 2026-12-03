@@ -1,4 +1,4 @@
-// Typed client for the Claude Code usage REST route.
+// Typed client for the usage REST route (Claude Code and Antigravity).
 
 export const USAGE_RANGES = [1, 7, 30] as const
 export type UsageRange = (typeof USAGE_RANGES)[number]
@@ -17,6 +17,28 @@ export interface UsageGroup extends UsageTotals {
   name: string
 }
 
+/** Token counts only: Antigravity reports no cost. */
+export interface TokenTotals {
+  input_tokens: number
+  output_tokens: number
+  cache_read_tokens: number
+  /** Model calls that reported usage. */
+  requests: number
+  sessions: number
+}
+
+export interface TokenGroup extends TokenTotals {
+  /** A UTC day (`YYYY-MM-DD`) or a model name. */
+  name: string
+}
+
+export interface TokenUsage {
+  totals: TokenTotals
+  by_day: TokenGroup[]
+  by_model: TokenGroup[]
+  models_truncated: boolean
+}
+
 export interface UsageSummary {
   since: string
   until: string
@@ -25,6 +47,8 @@ export interface UsageSummary {
   by_day: UsageGroup[]
   by_model: UsageGroup[]
   models_truncated: boolean
+  /** Absent when the server predates Antigravity usage. */
+  antigravity?: TokenUsage
 }
 
 export class UsageApiError extends Error {

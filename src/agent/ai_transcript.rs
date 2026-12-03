@@ -35,7 +35,7 @@ use crate::ai_transcript_ingest::{
     AI_TRANSCRIPT_BODY_LIMIT_BYTES, AiTranscriptIngestRequest, AiTranscriptIngestResponse,
     AiTranscriptRecord, EVIDENCE_ENVELOPE_VERSION, EvidenceCapabilityCoverage, EvidenceCoverage,
     EvidenceDiagnostic, EvidenceEnvelope, EvidenceSource, ForwardedHookEvent, ForwardedMcpEvent,
-    MAX_STRUCTURED_EVENTS_PER_RECORD,
+    ForwardedUsage, MAX_STRUCTURED_EVENTS_PER_RECORD,
 };
 use crate::scanner;
 
@@ -502,6 +502,9 @@ async fn scan_and_forward(
 mod delivery;
 use delivery::send_records;
 
+#[path = "ai_transcript_usage_replay.rs"]
+mod usage_replay;
+
 #[path = "ai_transcript_skill_recovery.rs"]
 mod skill_recovery;
 pub use skill_recovery::backfill_codex_skill_reads;
@@ -516,6 +519,13 @@ pub async fn run(config: AiTranscriptForwardConfig) -> Result<()> {
         .build()
         .context("failed to build ai transcript forwarder http client")?;
     let mut checkpoint = load_checkpoint(&config.checkpoint_path)?;
+    let replaying = usage_replay::replay_antigravity_once(&mut checkpoint);
+    if replaying > 0 {
+        tracing::info!(
+            files = replaying,
+            "ai transcript forwarder: resending Antigravity transcripts with token counts"
+        );
+    }
     loop {
         match scan_and_forward(&config, &client, &mut checkpoint).await {
             Ok(0) => {}

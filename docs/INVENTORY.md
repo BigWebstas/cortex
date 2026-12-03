@@ -28,7 +28,7 @@ contracts below.
 | `design/agent-observatory-ui.md` | Complete static Next.js and Aurora registry UI design |
 | `specs/agent-observatory.md` | Normative product and production requirements |
 | `contracts/agent-observatory.md` | Identity, API, streaming, OTLP, configuration, storage, and security contract |
-| `contracts/agent-observatory.sql` | Additive Agent Observatory schema implemented in migrations 44-54 (current schema version 63) |
+| `contracts/agent-observatory.sql` | Additive Agent Observatory schema implemented in migrations 44-54 (current schema version 64) |
 | `contracts/agent-observatory.schema.json` | JSON Schema definitions |
 | `contracts/agent-observatory.openapi.json` | Implemented REST/OpenAPI surface |
 | `contracts/agent-observatory-types.rs` | Rust contract declarations verified by `scripts/check-agent-observatory-contracts.sh` |

@@ -325,8 +325,10 @@ fn insert_envelopes_with_identity(
                 let mut base_envelope = envelope.clone();
                 base_envelope.mcp_events.clear();
                 base_envelope.hook_events.clear();
+                base_envelope.usage = None;
                 let upgrades_base = (!envelope.mcp_events.is_empty()
-                    || !envelope.hook_events.is_empty())
+                    || !envelope.hook_events.is_empty()
+                    || envelope.usage.is_some())
                     && match previous_fingerprint.as_deref() {
                         Some(previous) if previous.starts_with("evidence-v3:sha256:") => {
                             transient_v3_fingerprint_matches(&base_envelope, previous)?

@@ -10,9 +10,9 @@ use rusqlite::OptionalExtension;
 
 #[test]
 fn documented_schema_count_matches_known_version() {
-    assert_eq!(KNOWN_SCHEMA_VERSION, 63);
-    assert!(include_str!("../../README.md").contains("63 sequential schema migrations"));
-    assert!(include_str!("../../docs/architecture.md").contains("63 sequential migrations"));
+    assert_eq!(KNOWN_SCHEMA_VERSION, 64);
+    assert!(include_str!("../../README.md").contains("64 sequential schema migrations"));
+    assert!(include_str!("../../docs/architecture.md").contains("64 sequential migrations"));
 }
 
 #[test]

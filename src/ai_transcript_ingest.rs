@@ -131,6 +131,9 @@ pub struct EvidenceEnvelope {
     pub mcp_events: Vec<ForwardedMcpEvent>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hook_events: Vec<ForwardedHookEvent>,
+    /// Token counts of one model call, for providers that report no metrics.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usage: Option<ForwardedUsage>,
 }
 
 /// Safe event identity and outcome only. Arguments, output, commands, and
@@ -344,6 +347,7 @@ fn scrub_envelope(mut envelope: EvidenceEnvelope) -> Result<EvidenceEnvelope, &'
     {
         return Err("unsupported_provider_event_lane");
     }
+    scrub_usage(&mut envelope)?;
     for event in &mut envelope.mcp_events {
         if !is_sha256_id(&event.call_id)
             || !matches!(event.event_kind.as_str(), "call" | "result")
@@ -434,7 +438,11 @@ fn safe_timestamp(value: &str) -> Result<Option<String>, &'static str> {
 mod legacy_receipt;
 #[path = "ai_transcript_ingest/structured_events.rs"]
 mod structured_events;
+#[path = "ai_transcript_ingest/usage.rs"]
+mod usage;
 use legacy_receipt::*;
+pub use usage::ForwardedUsage;
+use usage::scrub_usage;
 
 async fn ingest_handler(
     State(state): State<AiTranscriptIngestState>,

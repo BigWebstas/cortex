@@ -50,6 +50,10 @@ pub(in crate::agent::ai_transcript) struct Checkpoint {
     /// same discovery window.
     #[serde(default)]
     pub(in crate::agent::ai_transcript) discovery_cursors: HashMap<String, String>,
+    /// Set once Antigravity transcripts have been sent again with their token
+    /// counts. Earlier releases forwarded those records without counts.
+    #[serde(default)]
+    pub(in crate::agent::ai_transcript) antigravity_usage_replayed: bool,
     /// In-process record of malformed Gemini transcripts, keyed by canonical
     /// path. Deliberately not persisted: a restart should re-warn rather than
     /// inherit suppression from a previous process.

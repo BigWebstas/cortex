@@ -7,6 +7,13 @@ pub(super) fn attach_structured_events(
     source_kind: scanner::SourceKind,
     raw_line: &str,
 ) {
+    if matches!(
+        source_kind,
+        scanner::SourceKind::AntigravityDesktop | scanner::SourceKind::AntigravityCli
+    ) {
+        record.envelope.usage = antigravity_usage(raw_line);
+        return;
+    }
     if !matches!(
         source_kind,
         scanner::SourceKind::ClaudeProject | scanner::SourceKind::CodexSession
@@ -68,3 +75,32 @@ pub(super) fn attach_structured_events(
             .collect();
     }
 }
+
+/// Token counts of one Antigravity model step. Steps without counts, and any
+/// value that is not a non-negative integer, report nothing rather than zero.
+fn antigravity_usage(raw_line: &str) -> Option<ForwardedUsage> {
+    let value = serde_json::from_str::<serde_json::Value>(raw_line).ok()?;
+    let count = |key: &str| value.get(key).and_then(serde_json::Value::as_u64);
+    let (input, output, cache_read) = (
+        count("input_tokens"),
+        count("output_tokens"),
+        count("cache_read_tokens"),
+    );
+    if input.is_none() && output.is_none() && cache_read.is_none() {
+        return None;
+    }
+    Some(ForwardedUsage {
+        input_tokens: input.unwrap_or(0),
+        output_tokens: output.unwrap_or(0),
+        cache_read_tokens: cache_read.unwrap_or(0),
+        model: value
+            .get("model")
+            .and_then(serde_json::Value::as_str)
+            .map(|model| crate::assessment::redact_secrets(&truncate_utf8(model, 128)))
+            .filter(|model| !model.trim().is_empty()),
+    })
+}
+
+#[cfg(test)]
+#[path = "ai_transcript_structured_tests.rs"]
+mod tests;

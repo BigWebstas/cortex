@@ -206,7 +206,7 @@ CONTRACTS = {
     "GET /api/sessions": ("object", "count rollup_as_of sessions"),
     "GET /api/sessions/abuse": ("object", "candidate_cap candidate_rows candidate_window_truncated matches terms truncated"),
     "GET /api/sessions/blocks": ("object", "blocks total_blocks truncated"),
-    "GET /api/usage": ("object", "since until days totals by_day by_model models_truncated"),
+    "GET /api/usage": ("object", "since until days totals by_day by_model models_truncated antigravity"),
     "GET /api/sessions/checkpoints": ("array", ""),
     "GET /api/sessions/context": ("object", "event_count first_seen hostnames last_seen project recent_entries recent_entries_truncated sessions tools"),
     "GET /api/sessions/correlate": ("object", "anchor_limit anchor_rows anchors anchors_truncated related_limit_per_anchor severity_min total_anchors total_related_events window_minutes"),
