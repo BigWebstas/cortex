@@ -182,7 +182,7 @@ test("renders System Health dashboard with DB/WAL, host disks, gaps, coverage ma
 
   await expect(page.getByRole("heading", { name: "Server database & WAL" })).toBeVisible()
   await expect(page.getByText("~29,126 frames")).toBeVisible()
-  await expect(page.getByText("1.00 GiB free")).toBeVisible()
+  await expect(page.getByText("1.00 GiB free", { exact: true })).toBeVisible()
   await expect(page.getByText("spool_eviction")).toBeVisible()
   await expect(page.getByRole("heading", { name: "Source coverage matrix" })).toBeVisible()
   await expect(page.getByRole("heading", { name: "Docker hosts (CORTEX_DOCKER_HOSTS)" })).toBeVisible()

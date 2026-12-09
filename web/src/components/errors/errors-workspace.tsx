@@ -271,7 +271,7 @@ function SignatureList() {
                   pressed={patternSnoozeMinutes === "ack"}
                   onToggle={() => setPatternSnoozeMinutes("ack")}
                 >
-                  Acknowledge
+                  Permanent ack
                 </Toggle>
                 {SNOOZE_PRESETS.map((preset) => (
                   <Toggle
