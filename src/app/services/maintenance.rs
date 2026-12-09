@@ -287,7 +287,7 @@ impl CortexService {
                     observability
                         .system_health
                         .record_wal_checkpoint_error(&mode, &error.to_string());
-                    return Err(error.into());
+                    return Err(error);
                 }
             };
             observability.system_health.record_wal_checkpoint(

@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::config::DockerHostConfig;
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct WalCheckpointSnapshot {
     pub last_checkpoint_at: Option<String>,
     pub last_mode: Option<String>,
@@ -23,23 +23,7 @@ pub struct WalCheckpointSnapshot {
     pub last_error: Option<String>,
 }
 
-impl Default for WalCheckpointSnapshot {
-    fn default() -> Self {
-        Self {
-            last_checkpoint_at: None,
-            last_mode: None,
-            last_busy: None,
-            last_log_frames: None,
-            last_checkpointed_frames: None,
-            last_complete: None,
-            incomplete_count: 0,
-            error_count: 0,
-            last_error: None,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct WriteBlockSnapshot {
     pub transitions: u64,
     pub blocked_events: u64,
@@ -66,16 +50,6 @@ pub struct SystemHealthTelemetrySnapshot {
     pub wal_checkpoint: WalCheckpointSnapshot,
     pub write_blocks: WriteBlockSnapshot,
     pub docker_hosts: Vec<DockerHostStatus>,
-}
-
-impl Default for WriteBlockSnapshot {
-    fn default() -> Self {
-        Self {
-            transitions: 0,
-            blocked_events: 0,
-            last_blocked_at: None,
-        }
-    }
 }
 
 #[derive(Debug, Default)]
