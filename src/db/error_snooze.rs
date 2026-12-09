@@ -1,9 +1,12 @@
 //! Schema extension and batch pattern ack/snooze queries for `error_signatures`.
 
+use std::collections::HashMap;
+
 use anyhow::Result;
 use chrono::{Duration, SecondsFormat, Utc};
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, params, params_from_iter, types::Value};
 
+use super::error_signatures::SignatureRow;
 use super::pool::DbPool;
 
 /// Migration 65a: add `snoozed_until` column on `error_signatures` so patterns
@@ -164,4 +167,155 @@ fn escape_like(input: &str) -> String {
         out.push(ch);
     }
     out
+}
+
+pub(crate) struct UnaddressedScanResult {
+    pub rows: Vec<SignatureRow>,
+    pub filtered_count: usize,
+    pub candidate_rows: usize,
+}
+
+/// Stream candidate signatures in `last_seen_at DESC` order on one connection
+/// (stopping immediately once `requested_limit` non-noise rows are collected,
+/// capped at `scan_cap`) and then hydrate `count_last_1h` in one indexed query
+/// over `idx_error_sig_windows_end` for only the returned hashes.
+pub(crate) fn read_unaddressed_filtered(
+    pool: &DbPool,
+    normalizer_version: i64,
+    requested_limit: usize,
+    scan_cap: usize,
+    include_acknowledged: bool,
+    mut is_noise: impl FnMut(&str, &str, &str) -> bool,
+) -> Result<UnaddressedScanResult> {
+    let conn = pool.get()?;
+    let now_iso = Utc::now().format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string();
+    let cap = scan_cap.max(1) as i64;
+
+    let mut rows_out = Vec::with_capacity(requested_limit);
+    let mut filtered_count = 0usize;
+    let mut candidate_rows = 0usize;
+
+    let map_row = |row: &rusqlite::Row<'_>| -> rusqlite::Result<SignatureRow> {
+        Ok(SignatureRow {
+            signature_hash: row.get(0)?,
+            template: row.get(1)?,
+            sample_message: row.get(2)?,
+            sample_hostname: row.get(3)?,
+            sample_app_name: row.get(4)?,
+            severity: row.get(5)?,
+            first_seen_at: row.get(6)?,
+            last_seen_at: row.get(7)?,
+            total_count: row.get(8)?,
+            count_last_1h: 0,
+            acknowledged_at: row.get(9)?,
+            snoozed_until: row.get(10)?,
+        })
+    };
+
+    if include_acknowledged {
+        let mut stmt = conn.prepare(
+            "SELECT signature_hash, template, sample_message, sample_hostname,
+                    sample_app_name, severity, first_seen_at, last_seen_at,
+                    total_count, acknowledged_at, snoozed_until
+             FROM error_signatures INDEXED BY idx_error_sigs_last_seen
+             WHERE normalizer_version = ?1
+             ORDER BY last_seen_at DESC
+             LIMIT ?2",
+        )?;
+        let iter = stmt.query_map(params![normalizer_version, cap], map_row)?;
+        for item in iter {
+            let sig = item?;
+            candidate_rows += 1;
+            if is_noise(&sig.severity, &sig.template, &sig.sample_message) {
+                filtered_count += 1;
+                continue;
+            }
+            rows_out.push(sig);
+            if rows_out.len() == requested_limit {
+                break;
+            }
+        }
+    } else {
+        let mut stmt = conn.prepare(
+            "SELECT signature_hash, template, sample_message, sample_hostname,
+                    sample_app_name, severity, first_seen_at, last_seen_at,
+                    total_count, acknowledged_at, snoozed_until
+             FROM error_signatures INDEXED BY idx_error_sigs_last_seen
+             WHERE normalizer_version = ?1
+               AND acknowledged_at IS NULL
+               AND (snoozed_until IS NULL OR snoozed_until <= ?2)
+             ORDER BY last_seen_at DESC
+             LIMIT ?3",
+        )?;
+        let iter = stmt.query_map(params![normalizer_version, now_iso, cap], map_row)?;
+        for item in iter {
+            let sig = item?;
+            candidate_rows += 1;
+            if is_noise(&sig.severity, &sig.template, &sig.sample_message) {
+                filtered_count += 1;
+                continue;
+            }
+            rows_out.push(sig);
+            if rows_out.len() == requested_limit {
+                break;
+            }
+        }
+    }
+
+    populate_counts_last_1h(&conn, normalizer_version, &mut rows_out)?;
+    Ok(UnaddressedScanResult {
+        rows: rows_out,
+        filtered_count,
+        candidate_rows,
+    })
+}
+
+/// Hydrate `count_last_1h` for a bounded slice of signatures using
+/// `idx_error_sig_windows_end` (`window_end >= cutoff_1h`) so SQLite never
+/// falls back to full-scanning historical rows in `error_signature_windows`.
+pub(crate) fn populate_counts_last_1h(
+    conn: &Connection,
+    normalizer_version: i64,
+    rows: &mut [SignatureRow],
+) -> Result<()> {
+    if rows.is_empty() {
+        return Ok(());
+    }
+    let cutoff_1h = Utc::now()
+        .checked_sub_signed(chrono::TimeDelta::hours(1))
+        .map(|dt| dt.format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string())
+        .unwrap_or_default();
+
+    let mut counts: HashMap<String, i64> = HashMap::with_capacity(rows.len());
+    for chunk in rows.chunks(500) {
+        let placeholders = std::iter::repeat_n("?", chunk.len())
+            .collect::<Vec<_>>()
+            .join(",");
+        let sql = format!(
+            "SELECT signature_hash, COALESCE(SUM(count_in_window), 0)
+             FROM error_signature_windows INDEXED BY idx_error_sig_windows_end
+             WHERE window_end >= ?1
+               AND normalizer_version = ?2
+               AND signature_hash IN ({placeholders})
+             GROUP BY signature_hash"
+        );
+        let mut bound: Vec<Value> = Vec::with_capacity(chunk.len() + 2);
+        bound.push(Value::Text(cutoff_1h.clone()));
+        bound.push(Value::Integer(normalizer_version));
+        for row in chunk {
+            bound.push(Value::Text(row.signature_hash.clone()));
+        }
+        let mut stmt = conn.prepare(&sql)?;
+        let mapped = stmt.query_map(params_from_iter(bound), |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))
+        })?;
+        for item in mapped {
+            let (hash, count) = item?;
+            counts.insert(hash, count);
+        }
+    }
+    for row in rows {
+        row.count_last_1h = counts.get(&row.signature_hash).copied().unwrap_or(0);
+    }
+    Ok(())
 }

@@ -136,9 +136,13 @@ pub fn query_fleet_health(pool: &DbPool) -> Result<Vec<FleetHostHealthRow>> {
         .collect::<rusqlite::Result<Vec<_>>>()?;
 
     let hb_ids: Vec<i64> = heartbeats.iter().map(|h| h.entry.heartbeat_id).collect();
-    let metrics_map = super::heartbeat::heartbeat_metric_snapshot_batch(pool, &hb_ids)?;
     let disks_map = query_latest_disks(&conn, &hb_ids)?;
     let log_hosts = query_log_hosts_last_seen(&conn)?;
+    // Release the pooled connection before `heartbeat_metric_snapshot_batch`
+    // checks out its own, preserving PoolBudget's 1-connection-per-permit invariant.
+    drop(hb_stmt);
+    drop(conn);
+    let metrics_map = super::heartbeat::heartbeat_metric_snapshot_batch(pool, &hb_ids)?;
 
     let mut rows_by_host: BTreeMap<String, FleetHostHealthRow> = BTreeMap::new();
     for hb in heartbeats {

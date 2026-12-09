@@ -64,7 +64,7 @@ pub fn query_source_coverage_matrix(pool: &DbPool) -> Result<SourceCoverageMatri
         collect_transcript_coverage(
             &conn,
             "SELECT hostname, ai_tool, COUNT(*), MAX(received_at)
-             FROM logs
+             FROM logs NOT INDEXED
              WHERE id > ?1 AND ai_tool IS NOT NULL AND ai_tool != '' AND hostname != ''
              GROUP BY hostname, ai_tool",
             [source_max_id],

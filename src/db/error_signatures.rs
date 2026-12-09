@@ -419,6 +419,7 @@ pub(crate) fn compare_recurring_errors(
 /// The operator API identifies signatures by hash only, while ack/unack targets
 /// the active normalizer version. Filtering here keeps historical version rows
 /// durable without exposing entries the current API cannot act on.
+#[cfg(test)]
 pub(crate) fn read_unaddressed_page(
     pool: &DbPool,
     normalizer_version: i64,
@@ -430,71 +431,57 @@ pub(crate) fn read_unaddressed_page(
     let now_iso = chrono::Utc::now()
         .format("%Y-%m-%dT%H:%M:%S%.3fZ")
         .to_string();
-    let cutoff_1h = chrono::Utc::now()
-        .checked_sub_signed(chrono::TimeDelta::hours(1))
-        .map(|dt| dt.format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string())
-        .unwrap_or_default();
-
-    let filter_cutoff = if include_acknowledged {
-        String::new()
-    } else {
-        now_iso
+    let safe_offset = offset.max(0);
+    let map_row = |row: &rusqlite::Row<'_>| -> rusqlite::Result<SignatureRow> {
+        Ok(SignatureRow {
+            signature_hash: row.get(0)?,
+            template: row.get(1)?,
+            sample_message: row.get(2)?,
+            sample_hostname: row.get(3)?,
+            sample_app_name: row.get(4)?,
+            severity: row.get(5)?,
+            first_seen_at: row.get(6)?,
+            last_seen_at: row.get(7)?,
+            total_count: row.get(8)?,
+            count_last_1h: 0,
+            acknowledged_at: row.get(9)?,
+            snoozed_until: row.get(10)?,
+        })
     };
 
-    let sql = "SELECT
-             s.signature_hash,
-             s.template,
-             s.sample_message,
-             s.sample_hostname,
-             s.sample_app_name,
-             s.severity,
-             s.first_seen_at,
-             s.last_seen_at,
-             s.total_count,
-             COALESCE(w.total_1h, 0) AS count_last_1h,
-             s.acknowledged_at,
-             s.snoozed_until
-         FROM error_signatures s
-         LEFT JOIN (
-             SELECT signature_hash, normalizer_version, SUM(count_in_window) AS total_1h
-             FROM error_signature_windows
-             WHERE window_end >= ?1 AND normalizer_version = ?2
-             GROUP BY signature_hash, normalizer_version
-         ) w USING (signature_hash, normalizer_version)
-         WHERE s.normalizer_version = ?2
-           AND (?5 = '' OR (s.acknowledged_at IS NULL AND (s.snoozed_until IS NULL OR s.snoozed_until <= ?5)))
-         ORDER BY s.last_seen_at DESC
-         LIMIT ?3 OFFSET ?4";
+    let mut rows: Vec<SignatureRow> = if include_acknowledged {
+        let mut stmt = conn.prepare(
+            "SELECT signature_hash, template, sample_message, sample_hostname,
+                    sample_app_name, severity, first_seen_at, last_seen_at,
+                    total_count, acknowledged_at, snoozed_until
+             FROM error_signatures INDEXED BY idx_error_sigs_last_seen
+             WHERE normalizer_version = ?1
+             ORDER BY last_seen_at DESC
+             LIMIT ?2 OFFSET ?3",
+        )?;
+        stmt.query_map(params![normalizer_version, limit, safe_offset], map_row)?
+            .collect::<std::result::Result<Vec<_>, _>>()?
+    } else {
+        let mut stmt = conn.prepare(
+            "SELECT signature_hash, template, sample_message, sample_hostname,
+                    sample_app_name, severity, first_seen_at, last_seen_at,
+                    total_count, acknowledged_at, snoozed_until
+             FROM error_signatures INDEXED BY idx_error_sigs_last_seen
+             WHERE normalizer_version = ?1
+               AND acknowledged_at IS NULL
+               AND (snoozed_until IS NULL OR snoozed_until <= ?2)
+             ORDER BY last_seen_at DESC
+             LIMIT ?3 OFFSET ?4",
+        )?;
+        stmt.query_map(
+            params![normalizer_version, now_iso, limit, safe_offset],
+            map_row,
+        )?
+        .collect::<std::result::Result<Vec<_>, _>>()?
+    };
 
-    let mut stmt = conn.prepare(sql)?;
-    let rows = stmt.query_map(
-        params![
-            cutoff_1h,
-            normalizer_version,
-            limit,
-            offset.max(0),
-            filter_cutoff
-        ],
-        |row| {
-            Ok(SignatureRow {
-                signature_hash: row.get(0)?,
-                template: row.get(1)?,
-                sample_message: row.get(2)?,
-                sample_hostname: row.get(3)?,
-                sample_app_name: row.get(4)?,
-                severity: row.get(5)?,
-                first_seen_at: row.get(6)?,
-                last_seen_at: row.get(7)?,
-                total_count: row.get(8)?,
-                count_last_1h: row.get(9)?,
-                acknowledged_at: row.get(10)?,
-                snoozed_until: row.get(11)?,
-            })
-        },
-    )?;
-
-    rows.collect::<std::result::Result<Vec<_>, _>>()
-        .map_err(Into::into)
+    super::error_snooze::populate_counts_last_1h(&conn, normalizer_version, &mut rows)?;
+    Ok(rows)
 }
 
 /// Look up a single signature by hash and normalizer version. Returns `None` if not found.
