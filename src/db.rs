@@ -10,6 +10,7 @@ mod analytics;
 mod artifact_evidence;
 pub mod entity_resolution;
 pub(crate) mod error_signatures;
+pub(crate) mod error_snooze;
 pub mod graph;
 pub(crate) mod graph_confidence;
 pub mod graph_discovery;
@@ -39,7 +40,9 @@ mod otel_usage;
 pub mod otlp_metrics;
 pub mod otlp_traces;
 mod pool;
+mod pool_recent_migrations;
 mod queries;
+pub(crate) mod saved_investigations;
 pub(crate) use queries::page_agent_projection_logs;
 #[cfg(test)]
 pub(crate) use queries::stream_bounds_sql;
@@ -49,6 +52,7 @@ mod skill_events;
 mod skill_incident_evidence;
 mod skill_incidents;
 pub(crate) mod stream_health;
+pub(crate) mod system_health;
 
 pub use agent_observatory_budget::{
     ObservatoryStorageEstimate, estimate_observatory_storage, evaluate_storage_budget_state,
@@ -56,7 +60,9 @@ pub use agent_observatory_budget::{
 };
 pub use agent_observatory_retention::{ObservatoryRetentionOptions, purge_agent_observatory};
 pub(crate) use ai_usage::insert_usage_event_in_tx;
-pub use ai_usage::{ANTIGRAVITY, TokenUsageBreakdown, UsageEventInsert, antigravity_usage};
+pub use ai_usage::{
+    ANTIGRAVITY, TokenUsageBreakdown, UsageEventInsert, antigravity_usage, provider_token_usage,
+};
 pub(crate) use analytics::PATTERN_SCAN_LIMIT_MAX;
 pub use analytics::{
     AnomalyEntry, AppEntry, Bucket, ClockSkewEntry, ContextRef, IngestRateBuckets,
@@ -107,13 +113,12 @@ pub use ingest::insert_logs_batch;
 pub(crate) use ingest::{insert_logs_batch_borrowed, insert_logs_batch_in_tx};
 pub use ingest_health::{IngestSourceKindHealth, ingest_source_kind_health};
 pub use maintenance::{
-    OrphanSweep, SystemDiskSpaceProbe, checkpoint_wal_and_incremental_vacuum, db_full_vacuum,
-    db_incremental_vacuum, db_integrity_check, db_wal_checkpoint, enforce_storage_budget,
-    enforce_storage_budget_with_state, exceeds_trigger, finish_maintenance_job,
-    get_maintenance_job, get_storage_metrics, insert_maintenance_job,
-    insert_maintenance_job_with_result, physical_size_bytes, purge_by_tag_window,
-    purge_forward_receipts, purge_old_heartbeats, purge_old_llm_invocations, purge_old_logs,
-    update_maintenance_job_progress, wal_checkpoint_complete,
+    OrphanSweep, SystemDiskSpaceProbe, db_full_vacuum, db_incremental_vacuum, db_integrity_check,
+    db_wal_checkpoint, enforce_storage_budget, enforce_storage_budget_with_state, exceeds_trigger,
+    finish_maintenance_job, get_maintenance_job, get_storage_metrics, insert_maintenance_job,
+    insert_maintenance_job_with_result, maybe_checkpoint_wal_by_size, physical_size_bytes,
+    purge_by_tag_window, purge_forward_receipts, purge_old_heartbeats, purge_old_llm_invocations,
+    purge_old_logs, update_maintenance_job_progress, wal_checkpoint_complete,
 };
 pub(crate) use maintenance::{PragmaName, db_pragma_i64, db_pragma_string, sqlite_sidecar_path};
 pub(crate) use mcp_events::insert_mcp_events_in_tx;
@@ -142,7 +147,7 @@ pub use models::{
     TopicGraphInputs,
 };
 pub use models::{StorageBudgetState, StorageEnforcementOutcome};
-pub use otel_usage::{UsageBreakdown, claude_usage};
+pub use otel_usage::{UsageBreakdown, UsageGroup, claude_usage};
 #[cfg(test)]
 pub use pool::KNOWN_SCHEMA_VERSION;
 pub use pool::{
@@ -161,6 +166,10 @@ pub use queries::{
     search_ai_related_logs, search_ai_sessions, search_logs, severity_to_num,
     similar_incidents_clusters, tail_logs, timeline_rollup_status, topic_correlate_inputs,
 };
+pub use saved_investigations::{
+    NewSavedInvestigation, SavedInvestigation, delete_saved_investigation, get_saved_investigation,
+    insert_saved_investigation, list_saved_investigations,
+};
 pub(crate) use skill_events::insert_skill_events_in_tx;
 pub use skill_events::{
     AiSkillEventEntry, AiSkillEventParams, ListSkillEventsResult, SkillEventInsert,
@@ -171,4 +180,8 @@ pub use skill_incident_evidence::{
 };
 pub use skill_incidents::{
     AiSkillIncidentParams, SkillIncident, SkillSignalCounts, search_ai_skill_incidents,
+};
+pub use system_health::{
+    ExplicitIngestGap, FleetHostHealthRow, SilentStreamRow, SourceCoverageMatrix,
+    query_explicit_gaps, query_fleet_health, query_silent_streams, query_source_coverage_matrix,
 };

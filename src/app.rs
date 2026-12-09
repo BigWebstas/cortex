@@ -24,6 +24,7 @@ pub(crate) mod skill_incident_findings;
 pub mod skill_signal_detectors;
 pub(crate) mod time;
 mod usage;
+mod usage_pricing;
 mod watch_status;
 
 pub use crate::db::agent_observatory::{
@@ -44,6 +45,8 @@ pub use models::{
     // Error detection
     AckErrorRequest,
     AckErrorResponse,
+    AckPatternRequest,
+    AckPatternResponse,
     AiAssessEvidenceSummary,
     AiAssessRequest,
     AiAssessResponse,
@@ -293,7 +296,11 @@ pub use usage::{DEFAULT_USAGE_DAYS, MAX_USAGE_DAYS, UsageSummary};
 // import db:: directly — app/ is the only db consumer (full-review AL1).
 pub(crate) use crate::db::{PATTERN_SCAN_LIMIT_MAX, SEVERITY_LEVELS};
 pub use os_adapter::SystemOsAdapter;
-pub use services::{CortexService, run_compose_status, run_service_logs};
+pub use services::{
+    CortexService, CreateSavedInvestigationRequest, DatabaseHealthSummary,
+    DockerHostsHealthSummary, GapsAndLossesSummary, RuntimeLossCounters,
+    SavedInvestigationsResponse, SystemHealthResponse, run_compose_status, run_service_logs,
+};
 pub use time::{parse_optional_timestamp, parse_time_arg};
 
 #[cfg(test)]

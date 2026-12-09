@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { formatCost, formatCount, getUsage } from "../src/lib/usage/api"
+import { formatCost, formatCount, formatOptionalCost, getUsage } from "../src/lib/usage/api"
 
 const stubFetch = (status: number, body: unknown) => {
   const fetch = vi.fn<(path: string, init: RequestInit) => Promise<Response>>(
@@ -30,5 +30,8 @@ describe("usage api", () => {
     expect(formatCost(0)).toBe("$0.00")
     expect(formatCost(0.0027)).toBe("< $0.01")
     expect(formatCost(1234.5)).toBe("$1,234.50")
+    expect(formatOptionalCost(null, "unknown")).toBe("Unknown")
+    expect(formatOptionalCost(4.25, "estimated")).toBe("~$4.25")
+    expect(formatOptionalCost(4.25, "partial_estimate")).toBe("~$4.25 (partial)")
   })
 })

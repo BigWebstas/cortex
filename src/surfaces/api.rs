@@ -23,6 +23,7 @@ pub fn api_bindings() -> impl Iterator<Item = ApiBinding> {
                     "/api/v1/investigations/ask"
                         | "/api/topic-correlate"
                         | "/api/errors/ack"
+                        | "/api/errors/ack-pattern"
                         | "/api/errors/unack"
                         | "/api/notifications/test"
                         | "/api/file-tails"
@@ -41,9 +42,10 @@ pub fn api_bindings() -> impl Iterator<Item = ApiBinding> {
                 },
                 access: spec.access,
                 mutation: match spec.spelling {
-                    "/api/errors/ack" | "/api/errors/unack" | "/api/file-tails" => {
-                        MutationClass::Reversible
-                    }
+                    "/api/errors/ack"
+                    | "/api/errors/ack-pattern"
+                    | "/api/errors/unack"
+                    | "/api/file-tails" => MutationClass::Reversible,
                     "/api/notifications/test"
                     | "/api/db/checkpoint"
                     | "/api/agent-observatory/reconcile"
@@ -64,6 +66,18 @@ pub fn api_bindings() -> impl Iterator<Item = ApiBinding> {
                     method: HttpMethod::Post,
                     access: SurfaceAccess::Admin,
                     mutation: MutationClass::AppendOnly,
+                }),
+                "/api/v1/investigations/saved" => Some(ApiBinding {
+                    path: spec.spelling,
+                    method: HttpMethod::Post,
+                    access: SurfaceAccess::Read,
+                    mutation: MutationClass::Reversible,
+                }),
+                "/api/v1/investigations/saved/{id}" => Some(ApiBinding {
+                    path: spec.spelling,
+                    method: HttpMethod::Delete,
+                    access: SurfaceAccess::Read,
+                    mutation: MutationClass::Reversible,
                 }),
                 "/api/agent-observatory/backfill/{job_id}" => Some(ApiBinding {
                     path: spec.spelling,
@@ -198,6 +212,15 @@ pub(super) const API_SURFACE_SPECS: &[SurfaceSpec] = &[
     api!("/api/streams/sessions", Sessions, Canonical, Read),
     api!("/api/v1/investigation/version", Runtime, Canonical, Read),
     api!("/api/v1/investigations/ask", Analysis, Canonical, Read),
+    api!("/api/v1/investigations/saved", Analysis, Canonical, Read),
+    api!(
+        "/api/v1/investigations/saved/{id}",
+        Analysis,
+        Canonical,
+        Read
+    ),
+    api!("/api/system-health", State, Canonical, Read),
+    api!("/api/errors/ack-pattern", Alerts, Canonical, Admin),
     api!("/api/v1/graph/entity", Graph, Canonical, Read),
     api!("/api/v1/graph/around", Graph, Canonical, Read),
     api!("/api/v1/graph/explain", Graph, Canonical, Read),

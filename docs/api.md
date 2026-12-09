@@ -24,7 +24,7 @@ updated: 2026-09-30
 
 ## Endpoint matrix
 
-109 method/path bindings total. Scope is `read` (mounted via `axum::routing::get`,
+115 method/path bindings total. Scope is `read` (mounted via `axum::routing::get`,
 hits read-side `db_permits`) or `admin`. Database maintenance and integrity
 checks share one process-wide maintenance gate; concurrent attempts receive a
 busy response. Admin mutations are audited before the service call.
@@ -228,7 +228,18 @@ Inventory clients start at `/api/graph/entities`, follow `next_cursor` to exhaus
 | DELETE | `/api/agent-observatory/backfill/{job_id}` | **admin** | path: `job_id` (decimal Id) | `BackfillJob` (`status: "cancel_requested"` or `"cancelled"`) | 202, 400, 401, **403**, 404, **409**, 500 | **N** | Requests cooperative cancellation on an active backfill job. |
 | POST | `/api/agent-observatory/backfill/{job_id}/restart` | **admin** | path: `job_id` (decimal Id) | `{ job_id, status: "accepted" }` | 202, 400, 401, **403**, 404, **409**, 500 | **N** | Starts a new bounded backfill job with `restart_of_job_id` lineage from a failed or cancelled job. |
 
-**Total: 109 method/path bindings** (current surface registry, including syslog,
+### System health, error pattern snooze, and saved investigations (6)
+
+| Method | Path | Scope | Request | Response (top-level) | Status codes | Idempotent | Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| GET | `/api/system-health` | read | (none) | `SystemHealthResponse { generated_at, database, fleet, gaps_and_losses, source_coverage, docker_hosts }` | 200, 401, 500 | Y | Read-only system health snapshot covering DB size vs cap, WAL & checkpoint state, free disk per host, agent fleet & spool depth, explicit gaps/losses, provider × host coverage matrix, and `CORTEX_DOCKER_HOSTS` connection status. |
+| POST | `/api/errors/ack-pattern` | **admin** | body: `{ pattern?, signature_hashes?, snooze_minutes?, notes? }` | `AckPatternResponse { matched_count, matched_hashes, acknowledged_at?, snoozed_until?, actor }` | 200, 400, 401, **403**, 500 | Y | Requires `X-Cortex-Admin-Token`. Acknowledges or temporarily snoozes matching error signatures by template substring or explicit hash list. |
+| GET | `/api/v1/investigations/saved` | read | (none) | `{ items: SavedInvestigation[] }` | 200, 401, 500 | Y | Lists pinned shareable investigations. |
+| POST | `/api/v1/investigations/saved` | read | body: `{ title?, prompt, host?, since?, until? }` | `SavedInvestigation` | 201, 400, 401, 500 | **N** | Pins an investigation query and time range for sharing. |
+| GET | `/api/v1/investigations/saved/{id}` | read | path: `id` | `SavedInvestigation` | 200, 400, 401, 404, 500 | Y | Loads one pinned investigation by ID. |
+| DELETE | `/api/v1/investigations/saved/{id}` | read | path: `id` | (204 No Content) | 204, 400, 401, 404, 500 | Y | Unpins a saved investigation. |
+
+**Total: 115 method/path bindings** (current surface registry, including syslog,
 surface-parity, AI, graph, compose, notification, error-ack, and DB routes;
 includes the 3 hook routes above, added alongside the `ai_hook_events`
 subsystem).

@@ -91,6 +91,7 @@ impl CortexService {
                         total_count: r.total_count,
                         count_last_1h: r.count_last_1h,
                         acknowledged_at: r.acknowledged_at,
+                        snoozed_until: r.snoozed_until,
                     });
                     if signatures.len() == requested_limit {
                         break;
@@ -242,6 +243,63 @@ impl CortexService {
         Ok(models::UnackErrorResponse {
             signature_hash: hash,
             unacked_at: now,
+            actor: actor_owned,
+        })
+    }
+
+    pub async fn ack_error_pattern(
+        &self,
+        req: models::AckPatternRequest,
+        actor: impl Into<RequestActor>,
+    ) -> ServiceResult<models::AckPatternResponse> {
+        if let Some(ref n) = req.notes
+            && n.len() > 4096
+        {
+            return Err(ServiceError::InvalidInput(
+                "notes exceeds 4096 chars".into(),
+            ));
+        }
+        let pattern = req
+            .pattern
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
+        if pattern.is_none() && req.signature_hashes.is_empty() {
+            return Err(ServiceError::InvalidInput(
+                "either pattern or signature_hashes must be provided".into(),
+            ));
+        }
+        if let Some(mins) = req.snooze_minutes
+            && (mins == 0 || mins > 60 * 24 * 30)
+        {
+            return Err(ServiceError::InvalidInput(
+                "snooze_minutes must be between 1 and 43200".into(),
+            ));
+        }
+        let hashes = req.signature_hashes;
+        let snooze_minutes = req.snooze_minutes;
+        let notes = req.notes;
+        let actor_owned = actor.into().display;
+        let actor_clone = actor_owned.clone();
+        let outcome = self
+            .run_db("ack_error_pattern", move |pool| {
+                crate::db::error_snooze::ack_or_snooze_pattern(
+                    pool,
+                    crate::app::error_detection::NORMALIZER_VERSION,
+                    pattern.as_deref(),
+                    &hashes,
+                    snooze_minutes,
+                    &actor_clone,
+                    notes.as_deref(),
+                )
+            })
+            .await?;
+        Ok(models::AckPatternResponse {
+            matched_count: outcome.matched_hashes.len(),
+            matched_hashes: outcome.matched_hashes,
+            acknowledged_at: outcome.acknowledged_at,
+            snoozed_until: outcome.snoozed_until,
             actor: actor_owned,
         })
     }

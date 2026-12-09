@@ -91,6 +91,14 @@ pub struct TokenGroup {
     pub totals: TokenTotals,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct HostModelTokenGroup {
+    pub host: String,
+    pub model: String,
+    #[serde(flatten)]
+    pub totals: TokenTotals,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct TokenUsageBreakdown {
     pub totals: TokenTotals,
@@ -99,6 +107,12 @@ pub struct TokenUsageBreakdown {
     /// Most tokens first.
     pub by_model: Vec<TokenGroup>,
     pub models_truncated: bool,
+    /// Most tokens first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub by_host: Vec<TokenGroup>,
+    /// Most tokens first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub by_host_model: Vec<HostModelTokenGroup>,
 }
 
 /// A step that names no model takes the model of its session, since
@@ -113,8 +127,10 @@ fn query(group: &str) -> String {
          ), steps AS (
              SELECT e.timestamp, e.ai_session_id, e.input_tokens, e.output_tokens,
                     e.cache_read_tokens,
+                    COALESCE(NULLIF(l.hostname, ''), 'unknown') AS host,
                     COALESCE(e.model, m.model, 'unknown') AS model
                FROM ai_usage_events e
+               LEFT JOIN logs l ON l.id = e.log_id
                LEFT JOIN session_models m ON m.ai_session_id = e.ai_session_id
               WHERE e.ai_tool = ?1 AND e.timestamp >= ?2 AND e.timestamp <= ?3
          )
@@ -125,10 +141,16 @@ fn query(group: &str) -> String {
     )
 }
 
-fn groups(conn: &Connection, group: &str, since: &str, until: &str) -> Result<Vec<TokenGroup>> {
+fn groups(
+    conn: &Connection,
+    ai_tool: &str,
+    group: &str,
+    since: &str,
+    until: &str,
+) -> Result<Vec<TokenGroup>> {
     let mut statement = conn.prepare(&query(group))?;
     let rows = statement
-        .query_map(params![ANTIGRAVITY, since, until], |row| {
+        .query_map(params![ai_tool, since, until], |row| {
             // Sums of non-negative counts; the float round trip is exact below 2^53.
             let tokens = |index| row.get::<_, f64>(index).map(|value| value.round() as u64);
             let rows = |index| row.get::<_, i64>(index).map(|value| value.max(0) as u64);
@@ -147,30 +169,106 @@ fn groups(conn: &Connection, group: &str, since: &str, until: &str) -> Result<Ve
     Ok(rows)
 }
 
+fn host_model_groups(
+    conn: &Connection,
+    ai_tool: &str,
+    since: &str,
+    until: &str,
+) -> Result<Vec<HostModelTokenGroup>> {
+    let mut statement = conn.prepare(
+        "WITH session_models AS (
+             SELECT ai_session_id, MAX(model) AS model
+               FROM ai_usage_events
+              WHERE ai_tool = ?1 AND model IS NOT NULL
+              GROUP BY ai_session_id
+         ), steps AS (
+             SELECT e.ai_session_id, e.input_tokens, e.output_tokens,
+                    e.cache_read_tokens,
+                    COALESCE(NULLIF(l.hostname, ''), 'unknown') AS host,
+                    COALESCE(e.model, m.model, 'unknown') AS model
+               FROM ai_usage_events e
+               LEFT JOIN logs l ON l.id = e.log_id
+               LEFT JOIN session_models m ON m.ai_session_id = e.ai_session_id
+              WHERE e.ai_tool = ?1 AND e.timestamp >= ?2 AND e.timestamp <= ?3
+         )
+         SELECT host, model,
+                TOTAL(input_tokens), TOTAL(output_tokens), TOTAL(cache_read_tokens),
+                COUNT(*), COUNT(DISTINCT ai_session_id)
+           FROM steps GROUP BY host, model",
+    )?;
+    let rows = statement
+        .query_map(params![ai_tool, since, until], |row| {
+            let tokens = |index| row.get::<_, f64>(index).map(|value| value.round() as u64);
+            let rows = |index| row.get::<_, i64>(index).map(|value| value.max(0) as u64);
+            Ok(HostModelTokenGroup {
+                host: row.get(0)?,
+                model: row.get(1)?,
+                totals: TokenTotals {
+                    input_tokens: tokens(2)?,
+                    output_tokens: tokens(3)?,
+                    cache_read_tokens: tokens(4)?,
+                    requests: rows(5)?,
+                    sessions: rows(6)?,
+                },
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(rows)
+}
+
 /// Totals for steps stamped between `since` and `until` (canonical RFC 3339
 /// UTC strings, which sort like the instants they name).
 pub fn antigravity_usage(pool: &DbPool, since: &str, until: &str) -> Result<TokenUsageBreakdown> {
+    provider_token_usage(pool, ANTIGRAVITY, since, until)
+}
+
+pub fn provider_token_usage(
+    pool: &DbPool,
+    ai_tool: &str,
+    since: &str,
+    until: &str,
+) -> Result<TokenUsageBreakdown> {
     let conn = pool.get().context("acquire database connection")?;
-    // One snapshot, so the three groupings describe the same rows.
+    // One snapshot, so all groupings describe the same rows.
     let tx = conn.unchecked_transaction()?;
-    let totals = groups(&tx, "'all'", since, until)?
+    let totals = groups(&tx, ai_tool, "'all'", since, until)?
         .pop()
         .map(|group| group.totals)
         .unwrap_or_default();
-    let mut by_day = groups(&tx, "date(timestamp)", since, until)?;
+    let mut by_day = groups(&tx, ai_tool, "date(timestamp)", since, until)?;
     by_day.sort_by(|a, b| b.name.cmp(&a.name));
-    let mut by_model = groups(&tx, "model", since, until)?;
-    let weight = |group: &TokenGroup| {
-        group.totals.input_tokens + group.totals.output_tokens + group.totals.cache_read_tokens
+    let mut by_model = groups(&tx, ai_tool, "model", since, until)?;
+    let weight = |totals: &TokenTotals| {
+        totals.input_tokens + totals.output_tokens + totals.cache_read_tokens
     };
-    by_model.sort_by(|a, b| weight(b).cmp(&weight(a)).then_with(|| a.name.cmp(&b.name)));
+    by_model.sort_by(|a, b| {
+        weight(&b.totals)
+            .cmp(&weight(&a.totals))
+            .then_with(|| a.name.cmp(&b.name))
+    });
     let models_truncated = by_model.len() > MAX_MODELS;
     by_model.truncate(MAX_MODELS);
+    let mut by_host = groups(&tx, ai_tool, "host", since, until)?;
+    by_host.sort_by(|a, b| {
+        weight(&b.totals)
+            .cmp(&weight(&a.totals))
+            .then_with(|| a.name.cmp(&b.name))
+    });
+    let mut by_host_model = host_model_groups(&tx, ai_tool, since, until)?;
+    by_host_model.sort_by(|a, b| {
+        weight(&b.totals)
+            .cmp(&weight(&a.totals))
+            .then_with(|| a.host.cmp(&b.host))
+            .then_with(|| a.model.cmp(&b.model))
+    });
+    by_host_model.truncate(MAX_MODELS * 2);
     Ok(TokenUsageBreakdown {
         totals,
         by_day,
         by_model,
         models_truncated,
+        by_host,
+        by_host_model,
     })
 }
 

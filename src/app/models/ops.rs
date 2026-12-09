@@ -49,6 +49,8 @@ pub struct ErrorSignatureEntry {
     pub total_count: i64,
     pub count_last_1h: i64,
     pub acknowledged_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snoozed_until: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -76,6 +78,25 @@ pub struct UnackErrorRequest {
 pub struct UnackErrorResponse {
     pub signature_hash: String,
     pub unacked_at: String,
+    pub actor: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AckPatternRequest {
+    pub pattern: Option<String>,
+    #[serde(default)]
+    pub signature_hashes: Vec<String>,
+    pub snooze_minutes: Option<u64>,
+    pub notes: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AckPatternResponse {
+    pub matched_count: usize,
+    pub matched_hashes: Vec<String>,
+    pub acknowledged_at: Option<String>,
+    pub snoozed_until: Option<String>,
     pub actor: String,
 }
 

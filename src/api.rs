@@ -57,6 +57,7 @@ mod agent_observatory;
 mod agent_observatory_ops;
 mod credential_generation;
 mod investigation;
+mod system_health;
 
 /// Crate version cached at compile time (CARGO_PKG_VERSION).
 const CRATE_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -349,6 +350,7 @@ pub fn router(state: ApiState) -> anyhow::Result<Router> {
         .contract_route("GET /api/streams/sessions", get(session_stream))
         .merge(investigation::routes())
         .merge(agent_observatory::routes())
+        .merge(system_health::routes())
         // --- surface parity routes ---
         .contract_route("GET /api/source-ips", get(source_ips))
         .contract_route("GET /api/timeline", get(timeline))

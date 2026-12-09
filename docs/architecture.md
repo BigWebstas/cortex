@@ -37,7 +37,7 @@ The diagram groups source families; they do not all use the same table, queue, o
 | --- | --- |
 | Process entry / runtime | `src/main.rs`, `src/runtime.rs`, `src/runtime/` |
 | Shared service | `src/app.rs`, `src/app/`; `CortexService`, validation, query and maintenance limits |
-| SQLite | `src/db.rs`, `src/db/`; pool, 64 sequential migrations, FTS5, evidence, projections, retention |
+| SQLite | `src/db.rs`, `src/db/`; pool, 65 sequential migrations, FTS5, evidence, projections, retention |
 | Syslog | `src/receiver.rs`, `src/receiver/`, `src/ingest.rs` |
 | Host collection | `src/agent.rs`, `src/agent/`, `src/heartbeat_agent.rs` |
 | Forwarded ingest | `src/ai_transcript_ingest*`, `src/agent_command_ingest.rs`, `src/agent_file_tail_ingest.rs`, `src/shell_history_ingest.rs`, `src/syslog_forward_ingest*` |
@@ -63,7 +63,7 @@ Transcript source metadata is centralized in `src/scanner/providers.rs`; parsing
 
 ## Query paths and ownership
 
-HTTP MCP runs the single action-dispatch `cortex` tool. `ACTION_SPECS` in `src/mcp/actions.rs` owns action names, scopes, flags, and handlers. The REST API (109 method/path bindings) and CLI have additional/local-only surfaces; `src/surfaces/` and their adapters define those contracts. The REST denominator is guarded by `documented_rest_route_count_matches_router_registrations`; update the registry, reference, and test together.
+HTTP MCP runs the single action-dispatch `cortex` tool. `ACTION_SPECS` in `src/mcp/actions.rs` owns action names, scopes, flags, and handlers. The REST API (115 method/path bindings) and CLI have additional/local-only surfaces; `src/surfaces/` and their adapters define those contracts. The REST denominator is guarded by `documented_rest_route_count_matches_router_registrations`; update the registry, reference, and test together.
 
 An installed CLI commonly uses HTTP settings written into the managed environment. Explicit flags and `CORTEX_USE_HTTP` select routing in `src/cli/run.rs`; local-only commands retain their own rules. Direct SQLite consumers are not automatically governed by another process's in-memory service limits. Do not assume every CLI call reaches the container.
 

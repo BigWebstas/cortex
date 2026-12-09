@@ -5,23 +5,28 @@ import { type FormEvent, useEffect, useState } from "react"
 import { Banner } from "@/components/ui/aurora/banner"
 import { Button } from "@/components/ui/aurora/button"
 import { Card, CardContent } from "@/components/ui/aurora/card"
+import { Chart } from "@/components/ui/aurora/chart"
 import { DataTable } from "@/components/ui/aurora/data-table"
 import { Input } from "@/components/ui/aurora/input"
 import { AuthProvider, useAuth } from "../../lib/observatory/auth-context"
 import {
-  USAGE_RANGES,
-  UsageApiError,
+  type ProviderUsageOverview,
   type TokenGroup,
   type TokenUsage,
+  USAGE_RANGES,
+  UsageApiError,
   type UsageGroup,
   type UsageRange,
   type UsageSummary,
   formatCost,
   formatCount,
+  formatOptionalCost,
   getUsage,
+  totalTokens,
 } from "../../lib/usage/api"
 import { LoadError, Toggle } from "../observatory/shared"
 import { TokenUsername } from "../token-username"
+import { UsageOverview } from "./usage-overview"
 
 const RANGE_LABELS: Record<UsageRange, string> = { 1: "24 hours", 7: "7 days", 30: "30 days" }
 
@@ -140,23 +145,44 @@ function Usage() {
 }
 
 function Summary({ data }: { data: UsageSummary }) {
+  const agyOverview = data.providers?.find((p) => p.provider === "antigravity")
+  const extraProviders = (data.providers ?? []).filter(
+    (p) => p.provider !== "claude" && p.provider !== "antigravity" && p.has_data,
+  )
+
   return (
-    <>
+    <div className="grid gap-6">
+      <UsageOverview data={data} />
+
       <section className="grid gap-3" aria-labelledby="usage-claude">
         <h2 id="usage-claude" className="m-0 text-lg font-bold">
           Claude Code
         </h2>
         <ClaudeSummary data={data} />
       </section>
+
       {data.antigravity && (
         <section className="grid gap-3" aria-labelledby="usage-antigravity">
           <h2 id="usage-antigravity" className="m-0 text-lg font-bold">
             Antigravity
           </h2>
-          <AntigravitySummary data={data.antigravity} />
+          <AntigravitySummary data={data.antigravity} overview={agyOverview} />
         </section>
       )}
-    </>
+
+      {extraProviders.map((provider) => (
+        <section
+          key={provider.provider}
+          className="grid gap-3"
+          aria-labelledby={`usage-${provider.provider}`}
+        >
+          <h2 id={`usage-${provider.provider}`} className="m-0 text-lg font-bold">
+            {provider.label}
+          </h2>
+          <ExtraProviderSummary provider={provider} />
+        </section>
+      ))}
+    </div>
   )
 }
 
@@ -183,7 +209,13 @@ function Stats({ stats }: { stats: string[][] }) {
   )
 }
 
-function AntigravitySummary({ data }: { data: TokenUsage }) {
+function AntigravitySummary({
+  data,
+  overview,
+}: {
+  data: TokenUsage
+  overview?: ProviderUsageOverview
+}) {
   if (data.by_day.length === 0) {
     return (
       <Empty>
@@ -193,27 +225,118 @@ function AntigravitySummary({ data }: { data: TokenUsage }) {
     )
   }
   const { totals } = data
+  const costByModel = new Map(
+    (overview?.by_model ?? []).map((row) => [
+      row.name,
+      formatOptionalCost(row.cost_usd, row.cost_basis),
+    ]),
+  )
+  const costByHost = new Map(
+    (overview?.by_host ?? []).map((row) => [
+      row.name,
+      formatOptionalCost(row.cost_usd, row.cost_basis),
+    ]),
+  )
+  const stats: string[][] = [
+    ["Model calls", formatCount(totals.requests)],
+    ["Sessions", formatCount(totals.sessions)],
+    ["Input tokens", formatCount(totals.input_tokens)],
+    ["Output tokens", formatCount(totals.output_tokens)],
+    ["Cache read tokens", formatCount(totals.cache_read_tokens)],
+    [
+      "Estimated cost (known pricing)",
+      formatOptionalCost(overview?.cost_usd, overview?.cost_basis),
+    ],
+  ]
+  const trendData = [...data.by_day]
+    .reverse()
+    .map((day) => ({ label: day.name.slice(5), value: totalTokens(day) }))
+
   return (
     <>
-      <Stats
-        stats={[
-          ["Model calls", formatCount(totals.requests)],
-          ["Sessions", formatCount(totals.sessions)],
-          ["Input tokens", formatCount(totals.input_tokens)],
-          ["Output tokens", formatCount(totals.output_tokens)],
-          ["Cache read tokens", formatCount(totals.cache_read_tokens)],
-        ]}
+      <Stats stats={stats} />
+      {trendData.length > 1 && (
+        <Chart
+          type="line"
+          ariaLabel="Antigravity daily token trend"
+          data={trendData}
+        />
+      )}
+      <TokenBreakdown
+        title="Antigravity by model"
+        column="Model"
+        groups={data.by_model}
+        costs={costByModel}
       />
-      <TokenBreakdown title="Antigravity by model" column="Model" groups={data.by_model} />
       {data.models_truncated && (
-        <Banner variant="warn" description="Only the models with the most tokens are listed. Totals include all of them." />
+        <Banner
+          variant="warn"
+          description="Only the models with the most tokens are listed. Totals include all of them."
+        />
+      )}
+      {data.by_host && data.by_host.length > 0 && (
+        <TokenBreakdown
+          title="Antigravity by host"
+          column="Host"
+          groups={data.by_host}
+          costs={costByHost}
+        />
       )}
       <TokenBreakdown title="Antigravity by day (UTC)" column="Day" groups={data.by_day} />
     </>
   )
 }
 
-function TokenBreakdown({ title, column, groups }: { title: string; column: string; groups: TokenGroup[] }) {
+function ExtraProviderSummary({ provider }: { provider: ProviderUsageOverview }) {
+  return (
+    <>
+      <Stats
+        stats={[
+          ["Estimated cost", formatOptionalCost(provider.cost_usd, provider.cost_basis)],
+          ["Sessions", formatCount(provider.sessions)],
+          ["Input tokens", formatCount(provider.input_tokens)],
+          ["Output tokens", formatCount(provider.output_tokens)],
+          ["Cache read tokens", formatCount(provider.cache_read_tokens)],
+        ]}
+      />
+      {provider.by_model.length > 0 && (
+        <section className="grid gap-2" aria-label={`${provider.label} by model`}>
+          <h3 className="aurora-text-eyebrow m-0">{provider.label} by model</h3>
+          <DataTable
+            data={provider.by_model.map((row) => ({
+              name: row.name,
+              cost: formatOptionalCost(row.cost_usd, row.cost_basis),
+              sessions: formatCount(row.sessions),
+              input: formatCount(row.input_tokens),
+              output: formatCount(row.output_tokens),
+              cacheRead: formatCount(row.cache_read_tokens),
+            }))}
+            columns={[
+              { key: "name", label: "Model", sortable: true },
+              { key: "cost", label: "Est. cost" },
+              { key: "sessions", label: "Sessions" },
+              { key: "input", label: "Input" },
+              { key: "output", label: "Output" },
+              { key: "cacheRead", label: "Cache read" },
+            ]}
+          />
+        </section>
+      )}
+    </>
+  )
+}
+
+function TokenBreakdown({
+  title,
+  column,
+  groups,
+  costs,
+}: {
+  title: string
+  column: string
+  groups: TokenGroup[]
+  costs?: Map<string, string>
+}) {
   return (
     <section className="grid gap-2" aria-label={title}>
       <h3 className="aurora-text-eyebrow m-0">{title}</h3>
@@ -225,9 +348,11 @@ function TokenBreakdown({ title, column, groups }: { title: string; column: stri
           input: formatCount(group.input_tokens),
           output: formatCount(group.output_tokens),
           cacheRead: formatCount(group.cache_read_tokens),
+          ...(costs ? { estCost: costs.get(group.name) ?? "Unknown" } : {}),
         }))}
         columns={[
           { key: "name", label: column, sortable: true },
+          ...(costs ? [{ key: "estCost", label: "Est. cost" }] : []),
           { key: "calls", label: "Calls" },
           { key: "sessions", label: "Sessions" },
           { key: "input", label: "Input" },
@@ -257,12 +382,29 @@ function ClaudeSummary({ data }: { data: UsageSummary }) {
     ["Cache read tokens", formatCount(totals.cache_read_tokens)],
     ["Cache write tokens", formatCount(totals.cache_creation_tokens)],
   ]
+  const trendData = [...data.by_day]
+    .reverse()
+    .map((day) => ({ label: day.name.slice(5), value: Number(day.cost_usd.toFixed(2)) }))
+
   return (
     <>
       <Stats stats={stats} />
+      {trendData.length > 1 && (
+        <Chart
+          type="line"
+          ariaLabel="Claude Code daily cost trend"
+          data={trendData}
+        />
+      )}
       <Breakdown title="By model" column="Model" groups={data.by_model} />
       {data.models_truncated && (
-        <Banner variant="warn" description="Only the most expensive models are listed. Totals include all of them." />
+        <Banner
+          variant="warn"
+          description="Only the most expensive models are listed. Totals include all of them."
+        />
+      )}
+      {data.by_host && data.by_host.length > 0 && (
+        <Breakdown title="By host" column="Host" groups={data.by_host} />
       )}
       <Breakdown title="By day (UTC)" column="Day" groups={data.by_day} />
     </>

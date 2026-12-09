@@ -4,6 +4,12 @@ use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU8, AtomicU64, AtomicUsize,
 use chrono::Utc;
 use serde::Serialize;
 
+pub mod system_health;
+pub use system_health::{
+    DockerHostStatus, SystemHealthTelemetry, SystemHealthTelemetrySnapshot, WalCheckpointSnapshot,
+    WriteBlockSnapshot,
+};
+
 /// Lifecycle state of a syslog listener task, stored as an `AtomicU8`.
 ///
 /// `NotStarted` (the default) covers stdio/query-only mode and tests where the
@@ -90,6 +96,7 @@ pub struct RuntimeObservability {
     maintenance_task_ticks: Mutex<std::collections::BTreeMap<&'static str, String>>,
     /// Bounded, low-cardinality Agent Observatory internal telemetry (AO-101).
     pub observatory: crate::agent_observatory::telemetry::ObservatoryTelemetry,
+    pub system_health: SystemHealthTelemetry,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -345,8 +352,12 @@ impl RuntimeObservability {
             u64::try_from(retained.saturating_sub(previous)).unwrap_or(u64::MAX),
             Ordering::Relaxed,
         );
-        self.writer_storage_blocked
-            .store(storage_blocked, Ordering::Relaxed);
+        let was_blocked = self
+            .writer_storage_blocked
+            .swap(storage_blocked, Ordering::Relaxed);
+        if storage_blocked {
+            self.system_health.record_write_blocked(!was_blocked);
+        }
         self.touch_error();
     }
 

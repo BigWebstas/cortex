@@ -259,7 +259,7 @@ pub(crate) fn try_write_conn_for(
     }
 }
 
-pub const KNOWN_SCHEMA_VERSION: i64 = 64;
+pub const KNOWN_SCHEMA_VERSION: i64 = 65;
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct SchemaVersionInfo {
@@ -3669,23 +3669,7 @@ pub fn init_pool(config: &StorageConfig) -> Result<DbPool> {
         tracing::info!("Migration 62: graph discovery change journal ready");
     }
 
-    // Migration 63 installs only the derived host attribution schema. Historical
-    // rows are projected in bounded background batches after startup.
-    if !migration_applied(&conn, 63)? {
-        let tx = conn.transaction()?;
-        super::host_attribution::install_schema(&tx)?;
-        tx.execute("INSERT INTO schema_migrations(version) VALUES(63)", [])?;
-        tx.commit()?;
-        tracing::info!("Migration 63: forwarded device attribution projection ready");
-    }
-
-    // Migration 64: token counts that providers report per model call.
-    if !migration_applied(&conn, 64)? {
-        let tx = conn.transaction()?;
-        super::ai_usage::install_schema(&tx)?;
-        tx.execute("INSERT INTO schema_migrations(version) VALUES(64)", [])?;
-        tx.commit()?;
-    }
+    super::pool_recent_migrations::run_tail_migrations(&mut conn, migration_applied)?;
 
     // Recreate additive expiry coupling after historical dependency repair.
     super::host_attribution::install_lineage_expiry_trigger(&conn)?;

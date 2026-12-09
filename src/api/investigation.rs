@@ -1,19 +1,20 @@
 use crate::surfaces::{get, post};
 use axum::{
     Json, Router,
-    extract::{Query, State},
-    http::{HeaderValue, header::CACHE_CONTROL},
+    extract::{Path, Query, State},
+    http::{HeaderValue, StatusCode, header::CACHE_CONTROL},
     response::IntoResponse,
 };
 
 use super::{ApiState, CRATE_VERSION, respond};
 use crate::app::{
-    AppGraphEntityResponse, AppGraphEvidenceResponse, AskInvestigationRequest, GraphAroundRequest,
-    GraphEntityLookupRequest, GraphEvidenceLookupRequest, GraphExplainRequest,
-    GraphResponseMetadata, INVESTIGATION_UI_VERSION, InvestigationBudget, InvestigationBudgetUsed,
-    InvestigationEnvelope, InvestigationMetadata, InvestigationVersionResponse, app_entity_summary,
-    app_evidence_summary, app_graph_from_around_response, app_graph_from_explain_response,
-    app_log_summary, app_relationship_summary,
+    AppGraphEntityResponse, AppGraphEvidenceResponse, AskInvestigationRequest,
+    CreateSavedInvestigationRequest, GraphAroundRequest, GraphEntityLookupRequest,
+    GraphEvidenceLookupRequest, GraphExplainRequest, GraphResponseMetadata,
+    INVESTIGATION_UI_VERSION, InvestigationBudget, InvestigationBudgetUsed, InvestigationEnvelope,
+    InvestigationMetadata, InvestigationVersionResponse, app_entity_summary, app_evidence_summary,
+    app_graph_from_around_response, app_graph_from_explain_response, app_log_summary,
+    app_relationship_summary,
 };
 
 pub fn routes() -> Router<ApiState> {
@@ -21,6 +22,20 @@ pub fn routes() -> Router<ApiState> {
     Router::new()
         .contract_route("GET /api/v1/investigation/version", get(version))
         .contract_route("POST /api/v1/investigations/ask", post(ask))
+        .contract_routes(
+            &[
+                "GET /api/v1/investigations/saved",
+                "POST /api/v1/investigations/saved",
+            ],
+            get(list_saved).post(create_saved),
+        )
+        .contract_routes(
+            &[
+                "GET /api/v1/investigations/saved/{id}",
+                "DELETE /api/v1/investigations/saved/{id}",
+            ],
+            get(get_saved).delete(delete_saved),
+        )
         .contract_route("GET /api/v1/graph/entity", get(graph_entity))
         .contract_route("GET /api/v1/graph/around", get(graph_around))
         .contract_route("GET /api/v1/graph/explain", get(graph_explain))
@@ -39,6 +54,46 @@ pub async fn ask(
     Json(req): Json<AskInvestigationRequest>,
 ) -> impl IntoResponse {
     no_store_json(state.service.investigation_ask(req).await)
+}
+
+pub async fn list_saved(State(state): State<ApiState>) -> impl IntoResponse {
+    no_store_json(state.service.list_saved_investigations().await)
+}
+
+pub async fn get_saved(State(state): State<ApiState>, Path(id): Path<String>) -> impl IntoResponse {
+    no_store_json(state.service.get_saved_investigation(id).await)
+}
+
+pub async fn create_saved(
+    State(state): State<ApiState>,
+    Json(req): Json<CreateSavedInvestigationRequest>,
+) -> impl IntoResponse {
+    match state.service.create_saved_investigation(req).await {
+        Ok(item) => {
+            let mut response = (StatusCode::CREATED, Json(item)).into_response();
+            response
+                .headers_mut()
+                .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+            response
+        }
+        Err(error) => no_store_json::<()>(Err(error)),
+    }
+}
+
+pub async fn delete_saved(
+    State(state): State<ApiState>,
+    Path(id): Path<String>,
+) -> impl IntoResponse {
+    match state.service.delete_saved_investigation(id).await {
+        Ok(()) => {
+            let mut response = StatusCode::NO_CONTENT.into_response();
+            response
+                .headers_mut()
+                .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+            response
+        }
+        Err(error) => no_store_json::<()>(Err(error)),
+    }
 }
 
 pub async fn graph_entity(
