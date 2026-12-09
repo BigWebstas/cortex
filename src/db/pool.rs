@@ -314,6 +314,11 @@ pub fn init_pool(config: &StorageConfig) -> Result<DbPool> {
         std::fs::create_dir_all(parent)?;
     }
 
+    // Run single-connection WAL setup/recovery before `r2d2` spawns `pool_size`
+    // parallel connections under its 6s `connection_timeout`. Keep `bootstrap_conn`
+    // open until the pool is built so `-shm` stays warm, then drop it immediately.
+    let bootstrap_conn = super::pool_bootstrap::bootstrap_sqlite_database(config)?;
+
     let storage = config.clone();
     let manager = SqliteConnectionManager::file(&config.db_path)
         .with_init(move |conn| configure_connection_pragmas(conn, &storage));
@@ -325,6 +330,7 @@ pub fn init_pool(config: &StorageConfig) -> Result<DbPool> {
         .connection_timeout(std::time::Duration::from_secs(6))
         .thread_pool(shared_scheduled_thread_pool())
         .build(manager)?;
+    drop(bootstrap_conn);
 
     // Initialize schema. `mut` so migration 25's backfill can open an explicit
     // transaction (`Connection::transaction_with_behavior` needs `&mut`).
@@ -4351,11 +4357,8 @@ fn configure_connection_pragmas(
     conn: &mut Connection,
     storage: &StorageConfig,
 ) -> rusqlite::Result<()> {
-    if storage.wal_mode {
-        conn.execute_batch("PRAGMA journal_mode=WAL;")?;
-    }
-    conn.pragma_update(None, "synchronous", "NORMAL")?;
     conn.pragma_update(None, "busy_timeout", 5000_i64)?;
+    conn.pragma_update(None, "synchronous", "NORMAL")?;
     let cache_size = storage
         .sqlite_page_cache_kib_per_connection()
         .map_err(|error| {

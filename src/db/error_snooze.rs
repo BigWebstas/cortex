@@ -9,6 +9,16 @@ use super::pool::DbPool;
 /// Migration 65a: add `snoozed_until` column on `error_signatures` so patterns
 /// can be temporarily snoozed and resurface automatically on expiry.
 pub(super) fn install_schema(conn: &Connection) -> rusqlite::Result<()> {
+    let table_exists: bool = conn
+        .query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'error_signatures'",
+            [],
+            |row| row.get::<_, i64>(0),
+        )
+        .map(|count| count > 0)?;
+    if !table_exists {
+        return Ok(());
+    }
     let has_column: bool = conn
         .prepare("PRAGMA table_info(error_signatures)")?
         .query_map([], |row| row.get::<_, String>(1))?

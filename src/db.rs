@@ -40,6 +40,7 @@ mod otel_usage;
 pub mod otlp_metrics;
 pub mod otlp_traces;
 mod pool;
+mod pool_bootstrap;
 mod pool_recent_migrations;
 mod queries;
 pub(crate) mod saved_investigations;
