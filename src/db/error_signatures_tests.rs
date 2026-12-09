@@ -585,3 +585,33 @@ fn unaddressed_queries_use_last_seen_and_window_end_indexes() {
         "1h window hydration must use idx_error_sig_windows_end, got: {win_plan:?}"
     );
 }
+
+#[test]
+fn purge_old_error_signature_windows_prunes_expired_rows_only() {
+    let (pool, _dir) = test_pool();
+    let recent = recent_timestamp(10);
+    let old_start = "2020-01-01T00:00:00.000Z";
+    let old_end = "2020-01-01T00:05:00.000Z";
+    {
+        let conn = pool.get().unwrap();
+        insert_sig(&conn, "sig-old", 1, old_end);
+        insert_window(&conn, "sig-old", 1, old_start, old_end, 3).unwrap();
+        insert_sig(&conn, "sig-recent", 1, &recent);
+        insert_window(&conn, "sig-recent", 1, &recent, &recent, 5).unwrap();
+    }
+
+    assert_eq!(
+        crate::db::purge_old_error_signature_windows(&pool, 0, 100).unwrap(),
+        0
+    );
+    let deleted = crate::db::purge_old_error_signature_windows(&pool, 30, 100).unwrap();
+    assert_eq!(deleted, 1);
+
+    let conn = pool.get().unwrap();
+    let remaining: i64 = conn
+        .query_row("SELECT COUNT(*) FROM error_signature_windows", [], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    assert_eq!(remaining, 1);
+}

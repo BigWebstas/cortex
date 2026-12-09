@@ -3142,6 +3142,101 @@ fn stale_check_skip_keeps_rollup_correct_vs_live() {
     }
 }
 
+#[test]
+fn incremental_session_rollup_matches_live_on_append_and_falls_back_on_delete() {
+    let (pool, _dir) = test_pool();
+    seed_ai_sessions(&pool);
+    refresh_ai_session_rollup_if_stale(&pool).unwrap();
+
+    // Append both a follow-up event to an existing session (with a newer title)
+    // and a brand-new session — triggers the incremental append-only path.
+    insert_logs_batch(
+        &pool,
+        &[
+            LogBatchEntry {
+                timestamp: "2026-06-15T12:00:00Z".into(),
+                hostname: "ws1".into(),
+                facility: None,
+                severity: "info".into(),
+                app_name: Some("claude".into()),
+                process_id: None,
+                message: "follow-up".into(),
+                raw: String::new(),
+                source_ip: "transcript://ws1".into(),
+                docker_checkpoint: None,
+                ai_tool: Some("claude".into()),
+                ai_project: Some("alpha".into()),
+                ai_session_id: Some("s1".into()),
+                ai_transcript_path: Some("/tmp/alpha-s1.jsonl".into()),
+                metadata_json: Some(
+                    r#"{"session":{"title":"Updated Alpha Title","title_provenance":"user"}}"#
+                        .into(),
+                ),
+                http_status: None,
+                auth_outcome: None,
+                dns_blocked: None,
+                event_action: None,
+                parse_error: None,
+            },
+            LogBatchEntry {
+                timestamp: "2026-06-15T12:05:00Z".into(),
+                hostname: "ws2".into(),
+                facility: None,
+                severity: "info".into(),
+                app_name: Some("codex".into()),
+                process_id: None,
+                message: "new session".into(),
+                raw: String::new(),
+                source_ip: "transcript://ws2".into(),
+                docker_checkpoint: None,
+                ai_tool: Some("codex".into()),
+                ai_project: Some("gamma".into()),
+                ai_session_id: Some("s-new".into()),
+                ai_transcript_path: Some("/tmp/gamma.jsonl".into()),
+                metadata_json: None,
+                http_status: None,
+                auth_outcome: None,
+                dns_blocked: None,
+                event_action: None,
+                parse_error: None,
+            },
+        ],
+    )
+    .unwrap();
+
+    assert!(matches!(
+        refresh_ai_session_rollup_if_stale(&pool).unwrap(),
+        RollupRefresh::Refreshed { .. }
+    ));
+    let live = list_ai_sessions_live(&pool, &default_session_params()).unwrap();
+    let rolled = list_ai_sessions(&pool, &default_session_params()).unwrap();
+    assert_eq!(live.len(), rolled.len());
+    for (l, r) in live.iter().zip(rolled.iter()) {
+        assert_eq!(l.ai_session_id, r.ai_session_id);
+        assert_eq!(l.first_seen, r.first_seen);
+        assert_eq!(l.last_seen, r.last_seen);
+        assert_eq!(l.event_count, r.event_count);
+        assert_eq!(l.title, r.title);
+    }
+
+    // Delete an older AI row while also inserting a newer row — watermark
+    // detects deletion at id <= stored_max_id and falls back to full rebuild.
+    {
+        let conn = pool.get().unwrap();
+        conn.execute("DELETE FROM logs WHERE ai_session_id = 's-new'", [])
+            .unwrap();
+    }
+    assert!(matches!(
+        refresh_ai_session_rollup_if_stale(&pool).unwrap(),
+        RollupRefresh::Refreshed { .. }
+    ));
+    let after_delete = list_ai_sessions(&pool, &default_session_params()).unwrap();
+    assert!(
+        after_delete.iter().all(|s| s.ai_session_id != "s-new"),
+        "deleted session must be removed via full-rebuild fallback"
+    );
+}
+
 // ---------------------------------------------------------------------------
 // RAG v1 tests
 // ---------------------------------------------------------------------------

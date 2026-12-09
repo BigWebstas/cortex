@@ -319,3 +319,51 @@ pub(crate) fn populate_counts_last_1h(
     }
     Ok(())
 }
+
+/// Prune `error_signature_windows` rows older than `retention_days` in bounded
+/// batches using `idx_error_sig_windows_end` so the window history table cannot
+/// grow without bound. `retention_days == 0` disables pruning.
+pub fn purge_old_error_signature_windows(
+    pool: &DbPool,
+    retention_days: u32,
+    chunk_size: usize,
+) -> Result<usize> {
+    if retention_days == 0 {
+        return Ok(0);
+    }
+    let cutoff = Utc::now()
+        .checked_sub_signed(chrono::TimeDelta::days(i64::from(retention_days)))
+        .ok_or_else(|| {
+            anyhow::anyhow!("date arithmetic overflow for retention_days={retention_days}")
+        })?
+        .to_rfc3339_opts(SecondsFormat::Millis, true);
+    let batch = chunk_size.max(1) as i64;
+    let mut total_deleted: usize = 0;
+
+    loop {
+        let conn = crate::db::write_conn(pool)?;
+        let deleted = conn.execute(
+            "DELETE FROM error_signature_windows WHERE rowid IN (
+                 SELECT rowid FROM error_signature_windows INDEXED BY idx_error_sig_windows_end
+                 WHERE window_end < ?1
+                 LIMIT ?2
+             )",
+            params![cutoff, batch],
+        )?;
+        total_deleted += deleted;
+        drop(conn);
+        if deleted == 0 {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+
+    if total_deleted > 0 {
+        tracing::info!(
+            deleted = total_deleted,
+            cutoff = %cutoff,
+            "Purged old error_signature_windows rows"
+        );
+    }
+    Ok(total_deleted)
+}
