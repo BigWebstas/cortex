@@ -1312,7 +1312,12 @@ impl RuntimeCore {
                     if let Err(e) = db::prune_timeline_rollup(&pool) {
                         tracing::error!(error = %e, "timeline rollup prune failed; continuing");
                     }
-                    mcp_state::run_observatory_retention_tick(&pool, &obs_cfg, cleanup_chunk_size);
+                    mcp_state::run_observatory_retention_tick(
+                        &pool,
+                        &obs_cfg,
+                        retention_days,
+                        cleanup_chunk_size,
+                    );
                     Ok::<(usize, usize, usize, usize), anyhow::Error>((
                         tag_deleted,
                         heartbeat_deleted,

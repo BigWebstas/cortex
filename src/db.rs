@@ -49,6 +49,7 @@ pub(crate) use queries::page_agent_projection_logs;
 pub(crate) use queries::stream_bounds_sql;
 mod queries_hosts;
 mod queries_service_instances;
+mod queries_session_rollup;
 mod skill_events;
 mod skill_incident_evidence;
 mod skill_incidents;
@@ -79,6 +80,7 @@ pub use artifact_evidence::{
     ArtifactEvidenceStoreError, ListArtifactEvidenceResult, list_artifact_evidence,
     record_artifact_evidence,
 };
+pub use error_snooze::purge_old_error_signature_windows;
 #[cfg(test)]
 pub use graph::{
     ENTITY_TYPES, EVIDENCE_SOURCE_KINDS, REASON_CODES, RELATIONSHIP_TYPES, TRUST_LEVELS,

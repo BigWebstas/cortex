@@ -1086,7 +1086,7 @@ impl AiSessionRollupStatus {
 /// be invisible to this fingerprint, but the ingest path never does them:
 /// verified there is no `UPDATE ... logs` anywhere (the scanner re-indexes by
 /// `DELETE FROM logs` + re-INSERT, both of which the fingerprint catches).
-fn ai_rows_watermark(conn: &rusqlite::Connection) -> rusqlite::Result<(i64, i64)> {
+pub(super) fn ai_rows_watermark(conn: &rusqlite::Connection) -> rusqlite::Result<(i64, i64)> {
     conn.query_row(
         "SELECT COUNT(*), COALESCE(MAX(id), 0) FROM logs
          WHERE ai_project IS NOT NULL AND ai_project != ''",
@@ -1106,43 +1106,9 @@ pub enum RollupRefresh {
 }
 
 /// Refresh the rollup only if the AI-row partition changed since the last
-/// refresh (bead cortex-g33v). The full re-aggregation is a temp-btree
-/// `GROUP BY` over the whole AI partition (~4s at scale) and holds the
-/// maintenance permit while running; the common case on the background cadence
-/// is "nothing changed", so this skips that work via the cheap
-/// [`ai_rows_watermark`] fingerprint.
-///
-/// The skip is correct because [`refresh_ai_session_rollup`] stamps the exact
-/// fingerprint of the data it aggregated; if the live fingerprint still matches
-/// and we have refreshed at least once, the materialization is already current.
-pub fn refresh_ai_session_rollup_if_stale(pool: &DbPool) -> Result<RollupRefresh> {
-    {
-        let conn = pool.get()?;
-        let (cur_count, cur_max_id) = ai_rows_watermark(&conn)?;
-        let stored: Option<(Option<String>, i64, i64)> = conn
-            .query_row(
-                "SELECT refreshed_at, source_row_count, source_max_id
-                 FROM ai_session_rollup_meta WHERE id = 1",
-                [],
-                |r| {
-                    Ok((
-                        r.get::<_, Option<String>>(0)?,
-                        r.get::<_, i64>(1)?,
-                        r.get::<_, i64>(2)?,
-                    ))
-                },
-            )
-            .optional()?;
-        if let Some((Some(_refreshed_at), src_count, src_max_id)) = stored
-            && src_count == cur_count
-            && src_max_id == cur_max_id
-        {
-            return Ok(RollupRefresh::Skipped);
-        }
-    }
-    let row_count = refresh_ai_session_rollup(pool)?;
-    Ok(RollupRefresh::Refreshed { row_count })
-}
+/// refresh (bead cortex-g33v), using an incremental append-only upsert when no
+/// historical AI rows were deleted and falling back to [`refresh_ai_session_rollup`].
+pub use super::queries_session_rollup::refresh_ai_session_rollup_if_stale;
 
 /// Recompute the `ai_session_rollup` materialization from `logs` using a
 /// **staging + atomic swap** strategy, then stamp `refreshed_at` and the source

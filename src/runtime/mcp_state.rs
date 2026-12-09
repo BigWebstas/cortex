@@ -21,11 +21,8 @@ pub(super) fn run_periodic_sqlite_maintenance(
     storage: &StorageConfig,
     observability: &crate::observability::RuntimeObservability,
 ) {
-    match db::maybe_checkpoint_wal_by_size(
-        pool,
-        &storage.db_path,
-        storage.wal_checkpoint_threshold_bytes(),
-    ) {
+    let threshold = storage.wal_checkpoint_threshold_bytes();
+    match db::maybe_checkpoint_wal_by_size(pool, &storage.db_path, threshold) {
         Ok(Some((busy, log_frames, checkpointed_frames))) => {
             observability.system_health.record_wal_checkpoint(
                 "passive",
@@ -40,6 +37,47 @@ pub(super) fn run_periodic_sqlite_maintenance(
                     checkpointed_frames,
                     "WAL threshold checkpoint incomplete"
                 );
+                // Escalate to a bounded RESTART checkpoint when the WAL has
+                // grown past 4x the threshold so long-lived readers cannot
+                // silently grow the WAL into multiple gigabytes.
+                let wal_size = std::fs::metadata(db::sqlite_sidecar_path(&storage.db_path, "wal"))
+                    .map(|m| m.len())
+                    .unwrap_or(0);
+                let escalation_bytes = threshold.saturating_mul(4);
+                if escalation_bytes > 0 && wal_size >= escalation_bytes {
+                    match db::db_wal_checkpoint(pool, "restart") {
+                        Ok((r_busy, r_log, r_ckpt)) => {
+                            observability
+                                .system_health
+                                .record_wal_checkpoint("restart", r_busy, r_log, r_ckpt);
+                            if db::wal_checkpoint_complete(r_busy, r_log, r_ckpt) {
+                                let _ = db::db_wal_checkpoint(pool, "truncate");
+                                tracing::info!(
+                                    wal_size_mb = wal_size / (1024 * 1024),
+                                    checkpointed_frames = r_ckpt,
+                                    "Escalated WAL restart+truncate checkpoint completed"
+                                );
+                            } else {
+                                tracing::warn!(
+                                    busy = r_busy,
+                                    log_frames = r_log,
+                                    checkpointed_frames = r_ckpt,
+                                    wal_size_mb = wal_size / (1024 * 1024),
+                                    "Escalated WAL restart checkpoint incomplete"
+                                );
+                            }
+                        }
+                        Err(error) => {
+                            observability
+                                .system_health
+                                .record_wal_checkpoint_error("restart", &error.to_string());
+                            tracing::warn!(
+                                error = %error,
+                                "Escalated WAL restart checkpoint failed (non-fatal)"
+                            );
+                        }
+                    }
+                }
             }
         }
         Ok(None) => {}
@@ -79,13 +117,21 @@ pub(super) fn build_storage_budget_state(
     }
 }
 
-/// Run one bounded Agent Observatory retention purge tick inside the hourly
-/// maintenance pass. Failures are logged and never abort canonical log retention.
+/// Run bounded auxiliary retention ticks (Agent Observatory + old
+/// `error_signature_windows`) inside the hourly maintenance pass. Failures are
+/// logged and never abort canonical log retention.
 pub(super) fn run_observatory_retention_tick(
     pool: &DbPool,
     config: &AgentObservatoryConfig,
+    retention_days: u32,
     chunk_size: usize,
 ) -> usize {
+    if let Err(error) = db::purge_old_error_signature_windows(pool, retention_days, chunk_size) {
+        tracing::error!(
+            error = %error,
+            "error_signature_windows retention purge failed; continuing"
+        );
+    }
     let options = ObservatoryRetentionOptions {
         retention: config.retention.clone(),
         outbox_retention_secs: config.stream.outbox_retention_secs,
