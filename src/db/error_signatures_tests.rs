@@ -526,3 +526,62 @@ fn test_update_ack_projection_sets_and_clears() {
         "acknowledged_at should be NULL after unack"
     );
 }
+
+#[test]
+fn unaddressed_queries_use_last_seen_and_window_end_indexes() {
+    let (pool, _dir) = test_pool();
+    let conn = pool.get().unwrap();
+
+    let sig_plan: Vec<String> = conn
+        .prepare(
+            "EXPLAIN QUERY PLAN
+             SELECT signature_hash, template, sample_message, sample_hostname,
+                    sample_app_name, severity, first_seen_at, last_seen_at,
+                    total_count, acknowledged_at, snoozed_until
+             FROM error_signatures INDEXED BY idx_error_sigs_last_seen
+             WHERE normalizer_version = 1
+               AND acknowledged_at IS NULL
+               AND (snoozed_until IS NULL OR snoozed_until <= '2026-12-09T01:00:00.000Z')
+             ORDER BY last_seen_at DESC
+             LIMIT 5000",
+        )
+        .unwrap()
+        .query_map([], |row| row.get(3))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert!(
+        sig_plan
+            .iter()
+            .any(|detail| detail.contains("USING INDEX idx_error_sigs_last_seen")),
+        "unaddressed candidate scan must use idx_error_sigs_last_seen, got: {sig_plan:?}"
+    );
+    assert!(
+        !sig_plan
+            .iter()
+            .any(|detail| detail.contains("USE TEMP B-TREE FOR ORDER BY")),
+        "unaddressed candidate scan must not temp-sort all signatures: {sig_plan:?}"
+    );
+
+    let win_plan: Vec<String> = conn
+        .prepare(
+            "EXPLAIN QUERY PLAN
+             SELECT signature_hash, COALESCE(SUM(count_in_window), 0)
+             FROM error_signature_windows INDEXED BY idx_error_sig_windows_end
+             WHERE window_end >= '2026-12-09T00:00:00.000Z'
+               AND normalizer_version = 1
+               AND signature_hash IN ('h1', 'h2')
+             GROUP BY signature_hash",
+        )
+        .unwrap()
+        .query_map([], |row| row.get(3))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert!(
+        win_plan
+            .iter()
+            .any(|detail| detail.contains("USING INDEX idx_error_sig_windows_end")),
+        "1h window hydration must use idx_error_sig_windows_end, got: {win_plan:?}"
+    );
+}
