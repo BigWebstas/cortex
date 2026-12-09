@@ -292,6 +292,26 @@ async fn heavy_read_limiter_times_out_when_permit_is_held() {
 }
 
 #[tokio::test]
+async fn system_health_does_not_block_behind_heavy_read_limiter() {
+    let (mut service, _pool, _dir) = test_service();
+    service.acquire_timeout = std::time::Duration::from_millis(10);
+    let held = service
+        .heavy_read_permits
+        .clone()
+        .acquire_owned()
+        .await
+        .expect("heavy permit");
+
+    let health = service
+        .system_health()
+        .await
+        .expect("indexed/rollup system health must not block behind heavy_read_permits");
+
+    drop(held);
+    assert!(!health.generated_at.is_empty());
+}
+
+#[tokio::test]
 async fn sqlite_heavy_public_reads_use_heavy_limiter() {
     async fn assert_heavy_limited<T>(result: ServiceResult<T>) {
         let err = match result {

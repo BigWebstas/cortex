@@ -3,19 +3,18 @@
 //! - Explicit forwarding gaps and silent streams.
 //! - Provider × host source coverage matrix using the canonical provider registry.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, HashMap};
 
 use anyhow::Result;
-use chrono::{DateTime, Duration, Utc};
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
-
-use crate::scanner::providers::{self, Provider};
 
 use super::heartbeat::{DISK_PRESSURE_SQL_FILTER, HeartbeatLatestEntry};
 use super::pool::DbPool;
 
-const STALE_COVERAGE_HOURS: i64 = 24;
+mod coverage;
+pub use coverage::query_source_coverage_matrix;
+
 const SILENT_STREAM_THRESHOLD_SECS: i64 = 3_600;
 const SILENT_STREAM_FORGET_SECS: i64 = 14 * 86_400;
 
@@ -296,8 +295,8 @@ pub fn query_explicit_gaps(pool: &DbPool, limit: usize) -> Result<Vec<ExplicitIn
     let mut stmt = conn.prepare(
         "SELECT hostname, timestamp, received_at, message, metadata_json
          FROM logs
-         WHERE json_extract(metadata_json, '$.source_kind') = 'syslog-forward-gap'
-            OR app_name = 'cortex-agent-forward'
+         WHERE app_name = 'cortex-agent-forward'
+           AND json_extract(metadata_json, '$.source_kind') = 'syslog-forward-gap'
          ORDER BY received_at DESC, id DESC
          LIMIT ?1",
     )?;
@@ -370,164 +369,4 @@ pub fn query_silent_streams(pool: &DbPool, limit: usize) -> Result<Vec<SilentStr
         )?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     Ok(rows)
-}
-
-#[derive(Default)]
-struct ObservedCell {
-    last_seen: Option<String>,
-    events: i64,
-    sources: BTreeSet<String>,
-}
-
-pub fn query_source_coverage_matrix(pool: &DbPool) -> Result<SourceCoverageMatrix> {
-    let conn = pool.get()?;
-    let defs = providers::definitions();
-    let provider_list: Vec<SourceCoverageProvider> = defs
-        .iter()
-        .map(|def| SourceCoverageProvider {
-            id: def.canonical_name.to_string(),
-            label: provider_display_label(def.provider).to_string(),
-        })
-        .collect();
-
-    let mut all_hosts: BTreeSet<String> = BTreeSet::new();
-    for host in query_known_hostnames(&conn)? {
-        all_hosts.insert(host);
-    }
-
-    let mut observed: HashMap<(String, String), ObservedCell> = HashMap::new();
-
-    // 1. Transcripts / AI logs observed in `logs`.
-    {
-        let mut stmt = conn.prepare(
-            "SELECT hostname, ai_tool, COUNT(*), MAX(received_at)
-             FROM logs
-             WHERE ai_tool IS NOT NULL AND ai_tool != '' AND hostname != ''
-             GROUP BY hostname, ai_tool",
-        )?;
-        let rows = stmt.query_map([], |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                row.get::<_, String>(1)?,
-                row.get::<_, i64>(2)?,
-                row.get::<_, String>(3)?,
-            ))
-        })?;
-        for row in rows {
-            let (host, tool, count, last_seen) = row?;
-            let Some(provider) = Provider::from_alias(&tool) else {
-                continue;
-            };
-            all_hosts.insert(host.clone());
-            let cell = observed
-                .entry((host, provider.canonical_name().to_string()))
-                .or_default();
-            cell.events += count;
-            cell.sources.insert("transcript".to_string());
-            update_max_ts(&mut cell.last_seen, last_seen);
-        }
-    }
-
-    // 2. Claude Code OTLP usage metrics in `otel_metric_points`.
-    {
-        let mut stmt = conn.prepare(
-            "SELECT hostname, COUNT(*), MAX(received_at)
-             FROM otel_metric_points
-             WHERE metric_name LIKE 'claude_code.%' AND hostname != ''
-             GROUP BY hostname",
-        )?;
-        let rows = stmt.query_map([], |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                row.get::<_, i64>(1)?,
-                row.get::<_, String>(2)?,
-            ))
-        })?;
-        for row in rows {
-            let (host, count, last_seen) = row?;
-            all_hosts.insert(host.clone());
-            let cell = observed
-                .entry((host, Provider::Claude.canonical_name().to_string()))
-                .or_default();
-            cell.events += count;
-            cell.sources.insert("otlp".to_string());
-            update_max_ts(&mut cell.last_seen, last_seen);
-        }
-    }
-
-    let stale_cutoff = Utc::now() - Duration::hours(STALE_COVERAGE_HOURS);
-    let rows = all_hosts
-        .into_iter()
-        .map(|hostname| {
-            let cells = defs
-                .iter()
-                .map(|def| {
-                    let key = (hostname.clone(), def.canonical_name.to_string());
-                    match observed.get(&key) {
-                        Some(obs) if obs.events > 0 => {
-                            let is_stale = obs
-                                .last_seen
-                                .as_deref()
-                                .and_then(|ts| DateTime::parse_from_rfc3339(ts).ok())
-                                .is_some_and(|dt| dt.with_timezone(&Utc) < stale_cutoff);
-                            SourceCoverageCell {
-                                provider: def.canonical_name.to_string(),
-                                coverage: if is_stale { "stale" } else { "observed" }.to_string(),
-                                last_seen_at: obs.last_seen.clone(),
-                                observed_events: Some(obs.events),
-                                sources: obs.sources.iter().cloned().collect(),
-                            }
-                        }
-                        _ => SourceCoverageCell {
-                            provider: def.canonical_name.to_string(),
-                            coverage: "unknown".to_string(),
-                            last_seen_at: None,
-                            observed_events: None,
-                            sources: Vec::new(),
-                        },
-                    }
-                })
-                .collect();
-            SourceCoverageHostRow { hostname, cells }
-        })
-        .collect();
-
-    Ok(SourceCoverageMatrix {
-        providers: provider_list,
-        rows,
-    })
-}
-
-fn query_known_hostnames(conn: &rusqlite::Connection) -> Result<Vec<String>> {
-    let mut hosts = BTreeSet::new();
-    let mut hb =
-        conn.prepare("SELECT hostname FROM host_heartbeats_latest WHERE hostname != ''")?;
-    for h in hb.query_map([], |r| r.get::<_, String>(0))?.flatten() {
-        hosts.insert(h);
-    }
-    let mut log_hosts = conn.prepare("SELECT hostname FROM hosts WHERE hostname != ''")?;
-    for h in log_hosts
-        .query_map([], |r| r.get::<_, String>(0))?
-        .flatten()
-    {
-        if !h.starts_with("agent-") {
-            hosts.insert(h);
-        }
-    }
-    Ok(hosts.into_iter().collect())
-}
-
-fn update_max_ts(slot: &mut Option<String>, candidate: String) {
-    if slot.as_ref().is_none_or(|current| candidate > *current) {
-        *slot = Some(candidate);
-    }
-}
-
-fn provider_display_label(provider: Provider) -> &'static str {
-    match provider {
-        Provider::Claude => "Claude Code",
-        Provider::Codex => "Codex",
-        Provider::Gemini => "Gemini",
-        Provider::Antigravity => "Antigravity",
-    }
 }

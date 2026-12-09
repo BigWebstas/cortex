@@ -369,3 +369,144 @@ async fn ack_error_pattern_snoozes_and_saved_investigations_roundtrip() {
         .unwrap();
     assert_eq!(deleted.status(), StatusCode::NO_CONTENT);
 }
+
+#[test]
+fn system_health_queries_use_indexes_instead_of_full_table_scans() {
+    let dir = tempfile::tempdir().unwrap();
+    let pool = db::init_pool(&StorageConfig::for_test(dir.path().join("plan.db"))).unwrap();
+    let conn = pool.get().unwrap();
+
+    let gap_plan: Vec<String> = conn
+        .prepare(
+            "EXPLAIN QUERY PLAN
+             SELECT hostname, timestamp, received_at, message, metadata_json
+             FROM logs
+             WHERE app_name = 'cortex-agent-forward'
+               AND json_extract(metadata_json, '$.source_kind') = 'syslog-forward-gap'
+             ORDER BY received_at DESC, id DESC
+             LIMIT 50",
+        )
+        .unwrap()
+        .query_map([], |row| row.get(3))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert!(
+        gap_plan
+            .iter()
+            .any(|detail| detail.contains("USING INDEX idx_logs_app_name")),
+        "explicit gaps query must use app_name index, got: {gap_plan:?}"
+    );
+    assert!(
+        !gap_plan
+            .iter()
+            .any(|detail| detail.starts_with("SCAN logs")),
+        "explicit gaps query must not full-scan logs: {gap_plan:?}"
+    );
+
+    let otlp_plan: Vec<String> = conn
+        .prepare(
+            "EXPLAIN QUERY PLAN
+             SELECT hostname, COUNT(*), MAX(received_at)
+             FROM otel_metric_points
+             WHERE metric_name >= 'claude_code.' AND metric_name < 'claude_code/'
+               AND hostname != ''
+             GROUP BY hostname",
+        )
+        .unwrap()
+        .query_map([], |row| row.get(3))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert!(
+        otlp_plan
+            .iter()
+            .any(|detail| detail.contains("USING INDEX idx_otel_metric_points_name_time")),
+        "OTLP coverage query must use metric_name index, got: {otlp_plan:?}"
+    );
+}
+
+#[test]
+fn source_coverage_matrix_merges_ai_session_rollup_and_delta_logs() {
+    let dir = tempfile::tempdir().unwrap();
+    let pool = db::init_pool(&StorageConfig::for_test(dir.path().join("rollup.db"))).unwrap();
+    let now = chrono::Utc::now().to_rfc3339();
+
+    // Seed an initial AI log and materialize `ai_session_rollup`.
+    insert_logs_batch(
+        &pool,
+        &[LogBatchEntry {
+            timestamp: now.clone(),
+            hostname: "zeus".into(),
+            facility: None,
+            severity: "info".into(),
+            app_name: Some("claude".into()),
+            process_id: None,
+            message: "pre-rollup event".into(),
+            raw: String::new(),
+            source_ip: "transcript://zeus".into(),
+            docker_checkpoint: None,
+            ai_tool: Some("claude".into()),
+            ai_project: Some("cortex".into()),
+            ai_session_id: Some("sess-a".into()),
+            ai_transcript_path: Some("/tmp/a.jsonl".into()),
+            metadata_json: None,
+            http_status: None,
+            auth_outcome: None,
+            dns_blocked: None,
+            event_action: None,
+            parse_error: None,
+        }],
+    )
+    .unwrap();
+    db::refresh_ai_session_rollup_if_stale(&pool).unwrap();
+
+    // Insert a post-watermark delta log (codex) that is not yet in `ai_session_rollup`.
+    insert_logs_batch(
+        &pool,
+        &[LogBatchEntry {
+            timestamp: now.clone(),
+            hostname: "zeus".into(),
+            facility: None,
+            severity: "info".into(),
+            app_name: Some("codex".into()),
+            process_id: None,
+            message: "post-rollup delta event".into(),
+            raw: String::new(),
+            source_ip: "transcript://zeus".into(),
+            docker_checkpoint: None,
+            ai_tool: Some("codex".into()),
+            ai_project: Some("cortex".into()),
+            ai_session_id: Some("sess-b".into()),
+            ai_transcript_path: Some("/tmp/b.jsonl".into()),
+            metadata_json: None,
+            http_status: None,
+            auth_outcome: None,
+            dns_blocked: None,
+            event_action: None,
+            parse_error: None,
+        }],
+    )
+    .unwrap();
+
+    let matrix = db::query_source_coverage_matrix(&pool).unwrap();
+    let zeus = matrix
+        .rows
+        .iter()
+        .find(|row| row.hostname == "zeus")
+        .expect("zeus host present");
+    let claude = zeus
+        .cells
+        .iter()
+        .find(|c| c.provider == "claude")
+        .expect("claude cell");
+    let codex = zeus
+        .cells
+        .iter()
+        .find(|c| c.provider == "codex")
+        .expect("codex cell");
+    assert_eq!(claude.coverage, "observed");
+    assert_eq!(claude.observed_events, Some(1));
+    assert_eq!(codex.coverage, "observed");
+    assert_eq!(codex.observed_events, Some(1));
+}
