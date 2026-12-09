@@ -423,7 +423,12 @@ impl RuntimeCore {
         let mut service = CortexService::new(Arc::clone(&pool), config.storage.clone())
             .with_llm_config(config.llm.clone())
             .with_maintenance_permit(Arc::clone(&maintenance_permit))
-            .with_observatory_config(config.agent_observatory.clone());
+            .with_observatory_config(config.agent_observatory.clone())
+            .with_observability(Arc::clone(&observability))
+            .with_docker_ingest_config(config.docker_ingest.clone());
+        observability
+            .system_health
+            .seed_docker_hosts(&config.docker_ingest.hosts, config.docker_ingest.enabled);
         if is_stdio {
             service = service.with_file_tail_registry(file_tail_registry);
         } else {
@@ -1396,6 +1401,7 @@ impl RuntimeCore {
                     cleanup_interval_secs = storage_config.cleanup_interval_secs,
                     "Storage budget enforcement tick started"
                 );
+                let obs = Arc::clone(&observability);
                 match tokio::task::spawn_blocking(move || {
                     let _permit = permit;
                     let outcome = db::enforce_storage_budget_with_state(
@@ -1404,9 +1410,6 @@ impl RuntimeCore {
                         &db::SystemDiskSpaceProbe,
                         prev_write_blocked,
                     )?;
-                    // Storage guardrail also deletes OLDEST logs; prune ghosted
-                    // timeline_hourly buckets so stats/timeline totals don't drift
-                    // (same rationale as the retention task). Best-effort.
                     if outcome.deleted_rows > 0
                         && let Err(e) = db::prune_timeline_rollup(&pool)
                     {
@@ -1415,12 +1418,7 @@ impl RuntimeCore {
                             "timeline rollup prune after storage enforcement failed; continuing"
                         );
                     }
-                    if let Err(error) = db::checkpoint_wal_and_incremental_vacuum(&pool, &storage) {
-                        tracing::warn!(
-                            error = %error,
-                            "Periodic SQLite maintenance skipped (non-fatal)"
-                        );
-                    }
+                    mcp_state::run_periodic_sqlite_maintenance(&pool, &storage, &obs);
                     let next_state =
                         mcp_state::build_storage_budget_state(&pool, &storage, &outcome);
                     Ok::<_, anyhow::Error>((outcome, next_state))

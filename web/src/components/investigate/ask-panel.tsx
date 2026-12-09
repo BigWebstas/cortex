@@ -27,6 +27,7 @@ export interface AskPanelProps {
   prompt: string
   hostHint: string
   sinceHint: string
+  untilHint?: string
   knownHosts: string[]
   askState: "idle" | "pending" | "complete" | "failed"
   claims: InvestigationClaim[]
@@ -35,9 +36,15 @@ export interface AskPanelProps {
   nextQueries: string[]
   candidates: AppEntitySummary[]
   statusMessage: StatusCardMessage | null
+  canPin?: boolean
+  pinBusy?: boolean
+  shareNotice?: string | null
   onPromptChange: (value: string) => void
   onHostHintChange: (value: string) => void
   onSinceHintChange: (value: string) => void
+  onUntilHintChange?: (value: string) => void
+  onPinInvestigation?: () => void
+  onCopyShareLink?: () => void
   onSubmit: (event: FormEvent<HTMLFormElement>) => void
   onSelectClaim: (claim: InvestigationClaim, index: number) => void
   onRunSuggestedQuery: (query: string) => void
@@ -71,10 +78,13 @@ function statusBadgeTone(tone: StatusCardMessage["tone"]): BadgeTone {
   }
 }
 
+const PRESET_WINDOWS = new Set(["15m", "1h", "6h", "24h", "7d"])
+
 export function AskPanel({
   prompt,
   hostHint,
   sinceHint,
+  untilHint = "",
   knownHosts,
   askState,
   claims,
@@ -83,14 +93,22 @@ export function AskPanel({
   nextQueries,
   candidates,
   statusMessage,
+  canPin = false,
+  pinBusy = false,
+  shareNotice = null,
   onPromptChange,
   onHostHintChange,
   onSinceHintChange,
+  onUntilHintChange,
+  onPinInvestigation,
+  onCopyShareLink,
   onSubmit,
   onSelectClaim,
   onRunSuggestedQuery,
   onSelectCandidate,
 }: AskPanelProps) {
+  const isCustomRange = Boolean((sinceHint && !PRESET_WINDOWS.has(sinceHint)) || untilHint)
+  const selectValue = isCustomRange ? "custom" : sinceHint || DEFAULT_WINDOW
   return (
     <Card>
       <CardContent className="p-3.5 grid gap-3" aria-label="Ask and explain">
@@ -134,8 +152,12 @@ export function AskPanel({
                 Window
               </label>
               <Select
-                value={sinceHint || DEFAULT_WINDOW}
-                onValueChange={(value) => onSinceHintChange(value === DEFAULT_WINDOW ? "" : value)}
+                value={selectValue}
+                onValueChange={(value) => {
+                  if (value === "custom") return
+                  onSinceHintChange(value === DEFAULT_WINDOW ? "" : value)
+                  onUntilHintChange?.("")
+                }}
               >
                 <SelectTrigger id="ask-since-hint" aria-label="Window">
                   <SelectValue placeholder="Default" />
@@ -147,6 +169,7 @@ export function AskPanel({
                   <SelectItem value="6h">Last 6h</SelectItem>
                   <SelectItem value="24h">Last 24h</SelectItem>
                   <SelectItem value="7d">Last 7d</SelectItem>
+                  {isCustomRange && <SelectItem value="custom">Pinned range</SelectItem>}
                 </SelectContent>
               </Select>
             </div>
@@ -154,6 +177,59 @@ export function AskPanel({
             <Button type="submit" variant="aurora" disabled={askState === "pending"}>
               {askState === "pending" ? "Investigating..." : "Ask"}
             </Button>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--aurora-text-muted)]">
+              {isCustomRange && (
+                <>
+                  <Badge tone="cyan">
+                    Pinned window: {sinceHint || "start"} → {untilHint || "now"}
+                  </Badge>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="neutral"
+                    onClick={() => {
+                      onSinceHintChange("")
+                      onUntilHintChange?.("")
+                    }}
+                  >
+                    Clear range
+                  </Button>
+                </>
+              )}
+              {shareNotice && (
+                <span role="status" className="text-[var(--aurora-accent-primary)]">
+                  {shareNotice}
+                </span>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {onPinInvestigation && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="neutral"
+                  disabled={!canPin || pinBusy || (!prompt.trim() && !hostHint.trim())}
+                  onClick={onPinInvestigation}
+                >
+                  {pinBusy ? "Pinning…" : "Pin investigation"}
+                </Button>
+              )}
+              {onCopyShareLink && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="neutral"
+                  disabled={!prompt.trim() && !hostHint.trim() && !sinceHint.trim()}
+                  onClick={onCopyShareLink}
+                >
+                  Copy share link
+                </Button>
+              )}
+            </div>
           </div>
         </form>
 

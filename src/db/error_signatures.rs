@@ -149,7 +149,8 @@ pub(crate) fn update_ack_projection(
 ) -> Result<()> {
     conn.execute(
         "UPDATE error_signatures
-         SET acknowledged_at = ?3, acknowledged_by = ?4
+         SET acknowledged_at = ?3, acknowledged_by = ?4,
+             snoozed_until = CASE WHEN ?3 IS NULL THEN NULL ELSE snoozed_until END
          WHERE signature_hash = ?1 AND normalizer_version = ?2",
         params![
             signature_hash,
@@ -178,6 +179,7 @@ pub(crate) struct SignatureRow {
     pub total_count: i64,
     pub count_last_1h: i64,
     pub acknowledged_at: Option<String>,
+    pub snoozed_until: Option<String>,
 }
 
 /// Hard ceiling for a recurring-error comparison.  This is deliberately a
@@ -425,19 +427,21 @@ pub(crate) fn read_unaddressed_page(
     include_acknowledged: bool,
 ) -> Result<Vec<SignatureRow>> {
     let conn = pool.get()?;
+    let now_iso = chrono::Utc::now()
+        .format("%Y-%m-%dT%H:%M:%S%.3fZ")
+        .to_string();
     let cutoff_1h = chrono::Utc::now()
         .checked_sub_signed(chrono::TimeDelta::hours(1))
         .map(|dt| dt.format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string())
         .unwrap_or_default();
 
-    let filter_clause = if include_acknowledged {
-        ""
+    let filter_cutoff = if include_acknowledged {
+        String::new()
     } else {
-        "AND s.acknowledged_at IS NULL"
+        now_iso
     };
 
-    let sql = format!(
-        "SELECT
+    let sql = "SELECT
              s.signature_hash,
              s.template,
              s.sample_message,
@@ -448,7 +452,8 @@ pub(crate) fn read_unaddressed_page(
              s.last_seen_at,
              s.total_count,
              COALESCE(w.total_1h, 0) AS count_last_1h,
-             s.acknowledged_at
+             s.acknowledged_at,
+             s.snoozed_until
          FROM error_signatures s
          LEFT JOIN (
              SELECT signature_hash, normalizer_version, SUM(count_in_window) AS total_1h
@@ -456,14 +461,20 @@ pub(crate) fn read_unaddressed_page(
              WHERE window_end >= ?1 AND normalizer_version = ?2
              GROUP BY signature_hash, normalizer_version
          ) w USING (signature_hash, normalizer_version)
-         WHERE s.normalizer_version = ?2 {filter_clause}
+         WHERE s.normalizer_version = ?2
+           AND (?5 = '' OR (s.acknowledged_at IS NULL AND (s.snoozed_until IS NULL OR s.snoozed_until <= ?5)))
          ORDER BY s.last_seen_at DESC
-         LIMIT ?3 OFFSET ?4"
-    );
+         LIMIT ?3 OFFSET ?4";
 
-    let mut stmt = conn.prepare(&sql)?;
+    let mut stmt = conn.prepare(sql)?;
     let rows = stmt.query_map(
-        params![cutoff_1h, normalizer_version, limit, offset.max(0)],
+        params![
+            cutoff_1h,
+            normalizer_version,
+            limit,
+            offset.max(0),
+            filter_cutoff
+        ],
         |row| {
             Ok(SignatureRow {
                 signature_hash: row.get(0)?,
@@ -477,6 +488,7 @@ pub(crate) fn read_unaddressed_page(
                 total_count: row.get(8)?,
                 count_last_1h: row.get(9)?,
                 acknowledged_at: row.get(10)?,
+                snoozed_until: row.get(11)?,
             })
         },
     )?;
@@ -518,7 +530,8 @@ pub(crate) fn read_signature_by_hash(
              s.last_seen_at,
              s.total_count,
              COALESCE(w.total_1h, 0) AS count_last_1h,
-             s.acknowledged_at
+             s.acknowledged_at,
+             s.snoozed_until
          FROM error_signatures s
          LEFT JOIN (
              SELECT signature_hash, normalizer_version, SUM(count_in_window) AS total_1h
@@ -545,6 +558,7 @@ pub(crate) fn read_signature_by_hash(
                 total_count: row.get(8)?,
                 count_last_1h: row.get(9)?,
                 acknowledged_at: row.get(10)?,
+                snoozed_until: row.get(11)?,
             })
         },
     )?;

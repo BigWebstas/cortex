@@ -69,6 +69,10 @@ pub(crate) fn spawn_all(
     pool: Arc<DbPool>,
     ingest: IngestTx,
 ) -> Vec<JoinHandle<()>> {
+    ingest
+        .observability()
+        .system_health
+        .seed_docker_hosts(&config.hosts, config.enabled);
     if !config.enabled {
         return Vec::new();
     }
@@ -111,10 +115,16 @@ async fn run_host_forever(
             .await
             {
                 Ok(()) => {
+                    observability
+                        .system_health
+                        .record_docker_host_reconnecting(&host.name, &host.base_url);
                     tracing::warn!(host = %host.name, "Docker ingest host stream ended; reconnecting");
                     StreamEnd::Clean
                 }
                 Err(ref e) if is_expected_disconnect(e) => {
+                    observability
+                        .system_health
+                        .record_docker_host_reconnecting(&host.name, &host.base_url);
                     tracing::debug!(
                         host = %host.name,
                         "Docker ingest host stream closed by daemon; reconnecting"
@@ -123,6 +133,11 @@ async fn run_host_forever(
                 }
                 Err(e) => {
                     observability.record_docker_ingest_stream_failure();
+                    observability.system_health.record_docker_host_failed(
+                        &host.name,
+                        &host.base_url,
+                        &e.to_string(),
+                    );
                     tracing::warn!(
                         host = %host.name,
                         error = %e,
@@ -193,6 +208,11 @@ async fn run_host_once(
     let event_since_unix = chrono::Utc::now().timestamp().saturating_sub(60);
     let client = DockerHostClient::connect(&host.base_url)?;
     let containers = client.list_containers().await?;
+    observability.system_health.record_docker_host_connected(
+        &host.name,
+        &host.base_url,
+        containers.len(),
+    );
     tracing::info!(
         host = %host.name,
         container_count = containers.len(),
@@ -248,6 +268,10 @@ async fn follow_container_events(
     while let Some(event) = events.next().await {
         let event = event?;
         runtime.observability.record_docker_ingest_event();
+        runtime
+            .observability
+            .system_health
+            .record_docker_host_event(&runtime.host.name);
         if let Some(entry) = docker_event_to_entry(&runtime.host.name, &event)?
             && runtime.ingest.send(entry).await.is_err()
         {

@@ -29,21 +29,29 @@ import {
 } from "../../lib/host-sources"
 import {
   CortexApiError,
+  type SavedInvestigation,
   askInvestigation,
+  buildInvestigationSharePath,
+  createSavedInvestigation,
+  deleteSavedInvestigation,
   explainGraphEntity,
+  getFilteredLogs,
   getGraphAround,
   getGraphEvidence,
   getHosts,
   getInvestigationVersion,
   getRecentLogs,
+  getSavedInvestigation,
   getServerStats,
   getServerVersion,
+  listSavedInvestigations,
 } from "../../lib/investigation-api"
 import { AuthProvider, useAuth } from "../../lib/observatory/auth-context"
 import { TokenUsername } from "../token-username"
 import { AskPanel, type StatusCardMessage } from "./ask-panel"
 import { EvidencePanel, type InspectorSelection } from "./evidence-panel"
 import { GraphCanvas } from "./graph-canvas"
+import { SavedInvestigationsBar } from "./saved-investigations-bar"
 import { TimelinePanel } from "./timeline-panel"
 
 interface V1Status {
@@ -94,8 +102,19 @@ function InvestigationWorkspaceInner() {
   const [prompt, setPrompt] = useState("")
   const [hostHint, setHostHint] = useState("")
   const [sinceHint, setSinceHint] = useState("")
+  const [untilHint, setUntilHint] = useState("")
+  const [savedItems, setSavedItems] = useState<SavedInvestigation[]>([])
+  const [pinBusy, setPinBusy] = useState(false)
+  const [shareNotice, setShareNotice] = useState<string | null>(null)
   const [askState, setAskState] = useState<"idle" | "pending" | "complete" | "failed">("idle")
   const [statusCard, setStatusCard] = useState<StatusCardMessage | null>(INITIAL_STATUS_CARD)
+  const initialUrlParamsRef = useRef<{
+    q: string
+    host: string
+    since: string
+    until: string
+    saved: string
+  } | null>(null)
 
   const [claims, setClaims] = useState<InvestigationClaim[]>([])
   const [activeClaimIndex, setActiveClaimIndex] = useState<number | null>(null)
@@ -162,6 +181,7 @@ function InvestigationWorkspaceInner() {
     setNextQueries([])
     setCandidates([])
     setMetadata(null)
+    setSavedItems([])
     resetEvidenceInspector()
     setAskState("idle")
     setLogStatus({ label: "Disconnected", tone: "neutral" })
@@ -251,8 +271,62 @@ function InvestigationWorkspaceInner() {
         ])
         if (generation !== generationRef.current || signal.aborted) return
 
+        // Best-effort load of pinned investigations (ignores servers/mocks that don't implement it).
+        listSavedInvestigations(token, signal)
+          .then((res) => {
+            if (generation === generationRef.current && !signal.aborted) {
+              setSavedItems(res.items ?? [])
+            }
+          })
+          .catch(() => {})
+
         const hostItems = hosts.hosts ?? hosts.items ?? []
-        const logItems = tail.logs ?? tail.entries ?? tail.items ?? []
+        let logItems = tail.logs ?? tail.entries ?? tail.items ?? []
+
+        // Hydrate from shareable link (?saved=... or ?host=...&since=...&until=...&q=...).
+        const pendingUrl = initialUrlParamsRef.current
+        if (pendingUrl) {
+          initialUrlParamsRef.current = null
+          let resolvedHost = pendingUrl.host
+          let resolvedSince = pendingUrl.since
+          let resolvedUntil = pendingUrl.until
+          let resolvedQ = pendingUrl.q
+          if (pendingUrl.saved) {
+            try {
+              const saved = await getSavedInvestigation(token, pendingUrl.saved, signal)
+              if (generation !== generationRef.current || signal.aborted) return
+              resolvedQ = saved.prompt
+              resolvedHost = saved.host ?? ""
+              resolvedSince = saved.since ?? ""
+              resolvedUntil = saved.until ?? ""
+            } catch {
+              // Ignore missing saved ID and fall back to default view.
+            }
+          }
+          if (resolvedQ) setPrompt(resolvedQ)
+          if (resolvedHost) setHostHint(resolvedHost)
+          if (resolvedSince) setSinceHint(resolvedSince)
+          if (resolvedUntil) setUntilHint(resolvedUntil)
+          if (resolvedHost || resolvedSince || resolvedUntil) {
+            try {
+              const surrounding = await getFilteredLogs(
+                token,
+                {
+                  host: resolvedHost || undefined,
+                  since: resolvedSince || undefined,
+                  until: resolvedUntil || undefined,
+                  limit: 100,
+                },
+                signal,
+              )
+              if (generation !== generationRef.current || signal.aborted) return
+              logItems = surrounding.logs ?? surrounding.entries ?? surrounding.items ?? logItems
+            } catch {
+              // Fall back to recent tail if filtered log query is unavailable.
+            }
+          }
+        }
+
         setLatestHosts(hostItems)
         setLatestLogs(logItems)
         setServerVersion(version.version || "Unknown")
@@ -303,10 +377,26 @@ function InvestigationWorkspaceInner() {
     [],
   )
 
-  // Loads the workspace for a token saved earlier in this tab. Deferred so the
-  // load does not set state during the effect.
+  // Hydrates URL query params (from error jumps or shared links) and loads the
+  // workspace for a token saved earlier in this tab. Deferred so state updates
+  // never run synchronously inside the effect body.
   useEffect(() => {
     const timer = setTimeout(() => {
+      if (typeof window !== "undefined") {
+        const params = new URLSearchParams(window.location.search)
+        const q = params.get("q") ?? ""
+        const host = params.get("host") ?? ""
+        const since = params.get("since") ?? ""
+        const until = params.get("until") ?? ""
+        const saved = params.get("saved") ?? ""
+        if (q || host || since || until || saved) {
+          initialUrlParamsRef.current = { q, host, since, until, saved }
+          if (q) setPrompt(q)
+          if (host) setHostHint(host)
+          if (since) setSinceHint(since)
+          if (until) setUntilHint(until)
+        }
+      }
       const token = session.getToken()
       const { epoch, signal } = session.getSnapshot()
       if (token) void refreshWithToken(token, epoch, signal)
@@ -315,7 +405,11 @@ function InvestigationWorkspaceInner() {
   }, [refreshWithToken, session])
 
   const runAsk = useCallback(
-    async (queryText: string, overrideHost?: string) => {
+    async (
+      queryText: string,
+      overrideHost?: string,
+      overrideWindow?: { since?: string; until?: string },
+    ) => {
       const trimmed = queryText.trim()
       if (!trimmed) return
       const token = session.getToken()
@@ -329,6 +423,19 @@ function InvestigationWorkspaceInner() {
         return
       }
 
+      const effectiveHost = overrideHost ?? hostHint
+      const effectiveSince = overrideWindow ? (overrideWindow.since ?? "") : sinceHint
+      const effectiveUntil = overrideWindow ? (overrideWindow.until ?? "") : untilHint
+      if (typeof window !== "undefined") {
+        const nextUrl = buildInvestigationSharePath({
+          prompt: trimmed,
+          host: effectiveHost,
+          since: effectiveSince,
+          until: effectiveUntil,
+        })
+        window.history.replaceState(null, "", nextUrl)
+      }
+
       const epoch = snapshot.epoch
       const { generation, signal } = beginRequest(snapshot.signal)
       setAskState("pending")
@@ -338,8 +445,9 @@ function InvestigationWorkspaceInner() {
           token,
           {
             prompt: trimmed,
-            host: overrideHost ?? hostHint,
-            since: sinceHint || undefined,
+            host: effectiveHost,
+            since: effectiveSince || undefined,
+            until: effectiveUntil || undefined,
           },
           signal,
         )
@@ -400,7 +508,113 @@ function InvestigationWorkspaceInner() {
       session,
       sinceHint,
       snapshot,
+      untilHint,
     ],
+  )
+
+  const copyShareUrl = useCallback((path: string) => {
+    if (typeof window === "undefined") return
+    const absolute = `${window.location.origin}${path}`
+    window.history.replaceState(null, "", path)
+    if (navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(absolute).then(
+        () => setShareNotice("Share link copied to clipboard."),
+        () => setShareNotice(`Share link ready in address bar: ${path}`),
+      )
+    } else {
+      setShareNotice(`Share link ready in address bar: ${path}`)
+    }
+  }, [])
+
+  const handlePinInvestigation = useCallback(async () => {
+    const token = session.getToken()
+    if (!token || snapshot.status !== "connected") return
+    const effectivePrompt = prompt.trim() || `Surrounding logs for ${hostHint.trim()}`
+    setPinBusy(true)
+    setShareNotice(null)
+    try {
+      const created = await createSavedInvestigation(
+        token,
+        {
+          prompt: effectivePrompt,
+          host: hostHint.trim() || undefined,
+          since: sinceHint.trim() || undefined,
+          until: untilHint.trim() || undefined,
+        },
+        snapshot.signal,
+      )
+      setSavedItems((prev) => [created, ...prev.filter((i) => i.id !== created.id)])
+      copyShareUrl(buildInvestigationSharePath({ savedId: created.id }))
+    } catch (error) {
+      if (!handleUnauthorizedIfNeeded(error, snapshot.epoch)) {
+        setShareNotice(error instanceof Error ? error.message : "Could not pin investigation")
+      }
+    } finally {
+      setPinBusy(false)
+    }
+  }, [
+    copyShareUrl,
+    handleUnauthorizedIfNeeded,
+    hostHint,
+    prompt,
+    session,
+    sinceHint,
+    snapshot,
+    untilHint,
+  ])
+
+  const handleOpenSaved = useCallback(
+    async (item: SavedInvestigation) => {
+      setPrompt(item.prompt)
+      setHostHint(item.host ?? "")
+      setSinceHint(item.since ?? "")
+      setUntilHint(item.until ?? "")
+      if (typeof window !== "undefined") {
+        window.history.replaceState(null, "", buildInvestigationSharePath({ savedId: item.id }))
+      }
+      const token = session.getToken()
+      if (token && (item.host || item.since || item.until)) {
+        try {
+          const filtered = await getFilteredLogs(
+            token,
+            {
+              host: item.host ?? undefined,
+              since: item.since ?? undefined,
+              until: item.until ?? undefined,
+              limit: 100,
+            },
+            snapshot.signal,
+          )
+          setLatestLogs(filtered.logs ?? filtered.entries ?? filtered.items ?? [])
+        } catch {
+          // Best-effort log refresh.
+        }
+      }
+      void runAsk(item.prompt, item.host ?? "", {
+        since: item.since ?? "",
+        until: item.until ?? "",
+      })
+    },
+    [runAsk, session, snapshot.signal],
+  )
+
+  const handleDeleteSaved = useCallback(
+    async (id: string) => {
+      const token = session.getToken()
+      if (!token || snapshot.status !== "connected") return
+      setPinBusy(true)
+      try {
+        await deleteSavedInvestigation(token, id, snapshot.signal)
+        setSavedItems((prev) => prev.filter((item) => item.id !== id))
+      } catch (error) {
+        if (!handleUnauthorizedIfNeeded(error, snapshot.epoch)) {
+          setShareNotice(error instanceof Error ? error.message : "Could not delete investigation")
+        }
+      } finally {
+        setPinBusy(false)
+      }
+    },
+    [handleUnauthorizedIfNeeded, session, snapshot],
   )
 
   const handleTokenSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -752,10 +966,21 @@ function InvestigationWorkspaceInner() {
           </section>
         )}
 
+      {connected && (
+        <SavedInvestigationsBar
+          items={savedItems}
+          busy={pinBusy || askState === "pending"}
+          onOpen={(item) => void handleOpenSaved(item)}
+          onCopyLink={(item) => copyShareUrl(buildInvestigationSharePath({ savedId: item.id }))}
+          onDelete={(id) => void handleDeleteSaved(id)}
+        />
+      )}
+
       <AskPanel
         prompt={prompt}
         hostHint={hostHint}
         sinceHint={sinceHint}
+        untilHint={untilHint}
         knownHosts={knownHostNames}
         askState={askState}
         claims={claims}
@@ -764,9 +989,24 @@ function InvestigationWorkspaceInner() {
         nextQueries={nextQueries}
         candidates={candidates}
         statusMessage={statusCard}
+        canPin={connected}
+        pinBusy={pinBusy}
+        shareNotice={shareNotice}
         onPromptChange={setPrompt}
         onHostHintChange={setHostHint}
         onSinceHintChange={setSinceHint}
+        onUntilHintChange={setUntilHint}
+        onPinInvestigation={() => void handlePinInvestigation()}
+        onCopyShareLink={() =>
+          copyShareUrl(
+            buildInvestigationSharePath({
+              prompt,
+              host: hostHint,
+              since: sinceHint,
+              until: untilHint,
+            }),
+          )
+        }
         onSubmit={handleAskSubmit}
         onSelectClaim={(claim, index) => {
           setActiveClaimIndex(index)

@@ -18,7 +18,7 @@ test("renders with the vendored Aurora fonts and no external requests", async ({
 
 // Served by the production Rust router, so this covers asset lookup and the
 // script hashes in each page's Content-Security-Policy.
-for (const route of ["/app/", "/app/investigate/", "/app/agents/", "/app/errors/", "/app/usage/"]) {
+for (const route of ["/app/", "/app/investigate/", "/app/agents/", "/app/errors/", "/app/usage/", "/app/health/"]) {
   test(`${route} loads without missing assets or CSP violations`, async ({ page }) => {
     const problems: string[] = []
     page.on("console", (message) => {
@@ -39,7 +39,7 @@ for (const route of ["/app/", "/app/investigate/", "/app/agents/", "/app/errors/
   })
 }
 
-for (const route of ["/app/", "/app/investigate/", "/app/agents/", "/app/errors/", "/app/usage/"]) {
+for (const route of ["/app/", "/app/investigate/", "/app/agents/", "/app/errors/", "/app/usage/", "/app/health/"]) {
   test(`${route} has no accessibility violations with the Aurora palette`, async ({ page }) => {
     await page.goto(route, { waitUntil: "networkidle" })
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])

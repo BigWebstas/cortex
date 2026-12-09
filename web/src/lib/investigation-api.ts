@@ -38,7 +38,7 @@ function authHeaders(token: string): Record<string, string> {
 async function apiRequest<T>(
   path: string,
   token: string,
-  options: { method?: "GET" | "POST"; body?: unknown; signal?: AbortSignal } = {},
+  options: { method?: "GET" | "POST" | "DELETE"; body?: unknown; signal?: AbortSignal } = {},
 ): Promise<T> {
   const headers: Record<string, string> = {
     ...authHeaders(token),
@@ -57,6 +57,7 @@ async function apiRequest<T>(
     const detail = await response.text().catch(() => "")
     throw new CortexApiError(response.status, response.statusText, detail)
   }
+  if (response.status === 204) return undefined as T
   return (await response.json()) as T
 }
 
@@ -175,4 +176,93 @@ export function getGraphEvidence(
     token,
     { signal },
   )
+}
+
+export function getFilteredLogs(
+  token: string,
+  query: { host?: string; since?: string; until?: string; limit?: number },
+  signal?: AbortSignal,
+): Promise<TailLogsResponse> {
+  const params = new URLSearchParams()
+  if (query.host?.trim()) params.set("host", query.host.trim())
+  if (query.since?.trim()) params.set("since", query.since.trim())
+  if (query.until?.trim()) params.set("until", query.until.trim())
+  params.set("limit", String(query.limit ?? 100))
+  return apiRequest<TailLogsResponse>(`/api/filter?${params.toString()}`, token, { signal })
+}
+
+export interface SavedInvestigation {
+  id: string
+  title: string
+  prompt: string
+  host?: string | null
+  since?: string | null
+  until?: string | null
+  created_at: string
+}
+
+export interface SavedInvestigationsResponse {
+  items: SavedInvestigation[]
+}
+
+export function listSavedInvestigations(
+  token: string,
+  signal?: AbortSignal,
+): Promise<SavedInvestigationsResponse> {
+  return apiRequest<SavedInvestigationsResponse>("/api/v1/investigations/saved", token, { signal })
+}
+
+export function getSavedInvestigation(
+  token: string,
+  id: string,
+  signal?: AbortSignal,
+): Promise<SavedInvestigation> {
+  return apiRequest<SavedInvestigation>(
+    `/api/v1/investigations/saved/${encodeURIComponent(id)}`,
+    token,
+    { signal },
+  )
+}
+
+export function createSavedInvestigation(
+  token: string,
+  payload: { title?: string; prompt: string; host?: string; since?: string; until?: string },
+  signal?: AbortSignal,
+): Promise<SavedInvestigation> {
+  return apiRequest<SavedInvestigation>("/api/v1/investigations/saved", token, {
+    method: "POST",
+    body: payload,
+    signal,
+  })
+}
+
+export function deleteSavedInvestigation(
+  token: string,
+  id: string,
+  signal?: AbortSignal,
+): Promise<void> {
+  return apiRequest<void>(`/api/v1/investigations/saved/${encodeURIComponent(id)}`, token, {
+    method: "DELETE",
+    signal,
+  })
+}
+
+export function buildInvestigationSharePath(params: {
+  prompt?: string
+  host?: string
+  since?: string
+  until?: string
+  savedId?: string
+}): string {
+  const search = new URLSearchParams()
+  if (params.savedId) {
+    search.set("saved", params.savedId)
+  } else {
+    if (params.prompt?.trim()) search.set("q", params.prompt.trim())
+    if (params.host?.trim()) search.set("host", params.host.trim())
+    if (params.since?.trim()) search.set("since", params.since.trim())
+    if (params.until?.trim()) search.set("until", params.until.trim())
+  }
+  const qs = search.toString()
+  return qs ? `/app/investigate/?${qs}` : "/app/investigate/"
 }

@@ -4,7 +4,7 @@ import type { ReactNode } from "react"
 import { INVESTIGATION_UI_VERSION } from "../contracts/investigation"
 
 export interface WorkspaceShellProps {
-  activeRoute: "home" | "investigate" | "agents" | "errors" | "usage"
+  activeRoute: "home" | "investigate" | "agents" | "errors" | "usage" | "health"
   children: ReactNode
 }
 
@@ -44,6 +44,13 @@ export function WorkspaceShell({ activeRoute, children }: WorkspaceShellProps) {
             aria-current={activeRoute === "usage" ? "page" : undefined}
           >
             Usage
+          </Link>
+          <Link
+            className="aurora-nav-item"
+            href="/health/"
+            aria-current={activeRoute === "health" ? "page" : undefined}
+          >
+            System Health
           </Link>
           <a className="aurora-nav-item" href="/api/version">
             API

@@ -7,7 +7,7 @@ use tracing::warn;
 
 use super::pool::DbPool;
 
-const DISK_PRESSURE_SQL_FILTER: &str = "
+pub(super) const DISK_PRESSURE_SQL_FILTER: &str = "
     used_percent IS NOT NULL
     AND COALESCE(filesystem, '') NOT IN (
         'autofs',

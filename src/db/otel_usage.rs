@@ -32,6 +32,14 @@ pub struct UsageGroup {
     pub totals: UsageTotals,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct HostModelUsageGroup {
+    pub host: String,
+    pub model: String,
+    #[serde(flatten)]
+    pub totals: UsageTotals,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct UsageBreakdown {
     pub totals: UsageTotals,
@@ -40,6 +48,12 @@ pub struct UsageBreakdown {
     /// Highest cost first.
     pub by_model: Vec<UsageGroup>,
     pub models_truncated: bool,
+    /// Highest cost first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub by_host: Vec<UsageGroup>,
+    /// Highest cost first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub by_host_model: Vec<HostModelUsageGroup>,
 }
 
 /// Cumulative points are converted to increases over the previous point of the
@@ -49,6 +63,7 @@ fn query(group: &str) -> String {
     format!(
         "WITH points AS (
              SELECT metric_name, time_unix_nano, ai_session_id,
+                    COALESCE(NULLIF(hostname, ''), 'unknown') AS host,
                     COALESCE(json_extract(attributes_json, '$.model'), 'unknown') AS model,
                     json_extract(attributes_json, '$.type') AS kind,
                     CAST(json_extract(value_json, '$.value') AS REAL) AS value,
@@ -76,6 +91,63 @@ fn query(group: &str) -> String {
                 COUNT(DISTINCT ai_session_id)
            FROM increases GROUP BY name"
     )
+}
+
+fn host_model_groups(
+    conn: &rusqlite::Connection,
+    since_nano: i64,
+    until_nano: i64,
+) -> Result<Vec<HostModelUsageGroup>> {
+    let sql = format!(
+        "WITH points AS (
+             SELECT metric_name, time_unix_nano, ai_session_id,
+                    COALESCE(NULLIF(hostname, ''), 'unknown') AS host,
+                    COALESCE(json_extract(attributes_json, '$.model'), 'unknown') AS model,
+                    json_extract(attributes_json, '$.type') AS kind,
+                    CAST(json_extract(value_json, '$.value') AS REAL) AS value,
+                    aggregation_temporality AS temporality,
+                    LAG(CAST(json_extract(value_json, '$.value') AS REAL)) OVER (
+                        PARTITION BY metric_name, resource_json, attributes_json,
+                                     start_time_unix_nano
+                        ORDER BY time_unix_nano, id
+                    ) AS previous
+               FROM otel_metric_points
+              WHERE metric_name IN ('{COST_METRIC}', '{TOKEN_METRIC}')
+                AND time_unix_nano <= ?2
+         ), increases AS (
+             SELECT *, CASE WHEN temporality = {CUMULATIVE}
+                            THEN MAX(value - COALESCE(previous, 0), 0)
+                            ELSE value END AS increase
+               FROM points WHERE time_unix_nano >= ?1
+         )
+         SELECT host, model,
+                TOTAL(CASE WHEN metric_name = '{COST_METRIC}' THEN increase END),
+                TOTAL(CASE WHEN metric_name = '{TOKEN_METRIC}' AND kind = 'input' THEN increase END),
+                TOTAL(CASE WHEN metric_name = '{TOKEN_METRIC}' AND kind = 'output' THEN increase END),
+                TOTAL(CASE WHEN metric_name = '{TOKEN_METRIC}' AND kind = 'cacheRead' THEN increase END),
+                TOTAL(CASE WHEN metric_name = '{TOKEN_METRIC}' AND kind = 'cacheCreation' THEN increase END),
+                COUNT(DISTINCT ai_session_id)
+           FROM increases GROUP BY host, model"
+    );
+    let mut statement = conn.prepare(&sql)?;
+    let rows = statement
+        .query_map(params![since_nano, until_nano], |row| {
+            let tokens = |index| row.get::<_, f64>(index).map(|value| value.round() as u64);
+            Ok(HostModelUsageGroup {
+                host: row.get(0)?,
+                model: row.get(1)?,
+                totals: UsageTotals {
+                    cost_usd: row.get(2)?,
+                    input_tokens: tokens(3)?,
+                    output_tokens: tokens(4)?,
+                    cache_read_tokens: tokens(5)?,
+                    cache_creation_tokens: tokens(6)?,
+                    sessions: row.get::<_, i64>(7)?.max(0) as u64,
+                },
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(rows)
 }
 
 fn groups(
@@ -129,10 +201,28 @@ pub fn claude_usage(pool: &DbPool, since_nano: i64, until_nano: i64) -> Result<U
     });
     let models_truncated = by_model.len() > MAX_MODELS;
     by_model.truncate(MAX_MODELS);
+    let mut by_host = groups(&tx, "host", since_nano, until_nano)?;
+    by_host.sort_by(|a, b| {
+        b.totals
+            .cost_usd
+            .total_cmp(&a.totals.cost_usd)
+            .then_with(|| a.name.cmp(&b.name))
+    });
+    let mut by_host_model = host_model_groups(&tx, since_nano, until_nano)?;
+    by_host_model.sort_by(|a, b| {
+        b.totals
+            .cost_usd
+            .total_cmp(&a.totals.cost_usd)
+            .then_with(|| a.host.cmp(&b.host))
+            .then_with(|| a.model.cmp(&b.model))
+    });
+    by_host_model.truncate(MAX_MODELS * 2);
     Ok(UsageBreakdown {
         totals,
         by_day,
         by_model,
         models_truncated,
+        by_host,
+        by_host_model,
     })
 }

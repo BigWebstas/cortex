@@ -126,6 +126,7 @@ mod mcp_backfill;
 mod mcp_events;
 mod mcp_incidents;
 mod rag;
+mod saved_investigations;
 mod session_graph_correlation;
 mod session_investigation;
 mod session_investigation_budget;
@@ -137,6 +138,7 @@ mod skill_backfill;
 mod skill_events;
 mod skill_incidents;
 mod streams;
+mod system_health;
 mod topic_correlate;
 mod transcript_recovery;
 
@@ -144,6 +146,11 @@ pub use compose::run_compose_status;
 pub use journal::run_service_logs;
 #[cfg(test)]
 use journal::{normalize_syslog_owned_service, parse_journal_json_lines};
+pub use saved_investigations::{CreateSavedInvestigationRequest, SavedInvestigationsResponse};
+pub use system_health::{
+    DatabaseHealthSummary, DockerHostsHealthSummary, GapsAndLossesSummary, RuntimeLossCounters,
+    SystemHealthResponse,
+};
 
 pub fn wal_checkpoint_complete(busy: i64, log_frames: i64, checkpointed_frames: i64) -> bool {
     db::wal_checkpoint_complete(busy, log_frames, checkpointed_frames)
@@ -197,6 +204,8 @@ pub struct CortexService {
     pub(super) recurring_error_bundle_cache:
         Arc<Mutex<BTreeMap<String, RecurringErrorComparisonEntry>>>,
     observatory_config: crate::config::AgentObservatoryConfig,
+    pub(super) observability: Arc<crate::observability::RuntimeObservability>,
+    pub(super) docker_ingest_config: crate::config::DockerIngestConfig,
 }
 
 /// Number of read permits issued for a given r2d2 pool size.
@@ -248,6 +257,8 @@ impl CortexService {
             llm_runner,
             recurring_error_bundle_cache: Arc::new(Mutex::new(BTreeMap::new())),
             observatory_config: crate::config::AgentObservatoryConfig::default(),
+            observability: Arc::new(crate::observability::RuntimeObservability::default()),
+            docker_ingest_config: crate::config::DockerIngestConfig::default(),
         }
     }
 
@@ -256,6 +267,19 @@ impl CortexService {
         config: crate::config::AgentObservatoryConfig,
     ) -> Self {
         self.observatory_config = config;
+        self
+    }
+
+    pub fn with_observability(
+        mut self,
+        observability: Arc<crate::observability::RuntimeObservability>,
+    ) -> Self {
+        self.observability = observability;
+        self
+    }
+
+    pub fn with_docker_ingest_config(mut self, config: crate::config::DockerIngestConfig) -> Self {
+        self.docker_ingest_config = config;
         self
     }
 
@@ -295,6 +319,8 @@ impl CortexService {
             llm_runner,
             recurring_error_bundle_cache: Arc::new(Mutex::new(BTreeMap::new())),
             observatory_config: crate::config::AgentObservatoryConfig::default(),
+            observability: Arc::new(crate::observability::RuntimeObservability::default()),
+            docker_ingest_config: crate::config::DockerIngestConfig::default(),
         }
     }
 

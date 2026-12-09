@@ -261,6 +261,9 @@ fn parity_key(kind: &str, spelling: &str, method: Option<HttpMethod>) -> Option<
     {
         return Some("capability.agent-observatory-backfill-cancel".into());
     }
+    if kind == "rest" && spelling.starts_with("/api/v1/investigations/saved") {
+        return None;
+    }
     let raw = match kind {
         "mcp" => spelling.replace('_', "-"),
         "cli" => spelling.replace([' ', '_'], "-"),

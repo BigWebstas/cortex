@@ -15,9 +15,9 @@ use super::*;
 #[test]
 fn documented_rest_route_count_matches_router_registrations() {
     let binding_count = crate::surfaces::api_bindings().count();
-    assert_eq!(binding_count, 109, "update the documented API denominator");
-    assert!(include_str!("../docs/api.md").contains("109 method/path bindings total"));
-    assert!(include_str!("../docs/architecture.md").contains("(109 method/path bindings)"));
+    assert_eq!(binding_count, 115, "update the documented API denominator");
+    assert!(include_str!("../docs/api.md").contains("115 method/path bindings total"));
+    assert!(include_str!("../docs/architecture.md").contains("(115 method/path bindings)"));
 }
 
 /// Build the router for a test, layering a `MockConnectInfo` so handlers

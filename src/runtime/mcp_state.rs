@@ -13,6 +13,48 @@ use crate::mcp;
 
 use super::{RuntimeCore, agent_observatory};
 
+/// Run periodic WAL checkpoint + incremental vacuum and record checkpoint
+/// telemetry so the System Health UI observes WAL state without running a
+/// checkpoint on GET requests.
+pub(super) fn run_periodic_sqlite_maintenance(
+    pool: &DbPool,
+    storage: &StorageConfig,
+    observability: &crate::observability::RuntimeObservability,
+) {
+    match db::maybe_checkpoint_wal_by_size(
+        pool,
+        &storage.db_path,
+        storage.wal_checkpoint_threshold_bytes(),
+    ) {
+        Ok(Some((busy, log_frames, checkpointed_frames))) => {
+            observability.system_health.record_wal_checkpoint(
+                "passive",
+                busy,
+                log_frames,
+                checkpointed_frames,
+            );
+            if !db::wal_checkpoint_complete(busy, log_frames, checkpointed_frames) {
+                tracing::warn!(
+                    busy,
+                    log_frames,
+                    checkpointed_frames,
+                    "WAL threshold checkpoint incomplete"
+                );
+            }
+        }
+        Ok(None) => {}
+        Err(error) => {
+            observability
+                .system_health
+                .record_wal_checkpoint_error("passive", &error.to_string());
+            tracing::warn!(error = %error, "WAL threshold checkpoint skipped (non-fatal)");
+        }
+    }
+    if let Err(error) = db::db_incremental_vacuum(pool, 1000) {
+        tracing::warn!(error = %error, "Periodic incremental vacuum skipped (non-fatal)");
+    }
+}
+
 /// Build [`StorageBudgetState`] including Agent Observatory detail-budget
 /// classification. Falls back to `outcome.write_blocked` if estimating
 /// observatory tables fails so canonical storage enforcement is never aborted.

@@ -279,8 +279,23 @@ impl CortexService {
     }
 
     async fn db_checkpoint(&self, mode: String) -> ServiceResult<DbCheckpointResult> {
+        let observability = Arc::clone(&self.observability);
         self.run_db("db_checkpoint", move |pool| {
-            let (busy, log_frames, checkpointed_frames) = db::db_wal_checkpoint(pool, &mode)?;
+            let (busy, log_frames, checkpointed_frames) = match db::db_wal_checkpoint(pool, &mode) {
+                Ok(res) => res,
+                Err(error) => {
+                    observability
+                        .system_health
+                        .record_wal_checkpoint_error(&mode, &error.to_string());
+                    return Err(error.into());
+                }
+            };
+            observability.system_health.record_wal_checkpoint(
+                &mode,
+                busy,
+                log_frames,
+                checkpointed_frames,
+            );
             let complete = db::wal_checkpoint_complete(busy, log_frames, checkpointed_frames);
             if !complete && mode != "passive" {
                 return Err(ServiceError::Busy(format!(
