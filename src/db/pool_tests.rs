@@ -5899,3 +5899,131 @@ fn migration_47_creates_otel_metric_points_table_and_indexes() {
         .unwrap();
     assert_eq!(marker_count, 1, "migration 47 must be idempotent");
 }
+
+#[test]
+fn init_pool_recovers_uncheckpointed_wal_without_shm_across_full_pool() {
+    let source_dir = tempfile::tempdir().unwrap();
+    let source_db = source_dir.path().join("source.db");
+    let writer = rusqlite::Connection::open(&source_db).unwrap();
+    writer
+        .execute_batch(
+            "PRAGMA journal_mode=WAL;
+             PRAGMA wal_autocheckpoint=0;
+             CREATE TABLE wal_probe(id INTEGER PRIMARY KEY, body TEXT NOT NULL);",
+        )
+        .unwrap();
+    for idx in 0..200_i64 {
+        writer
+            .execute(
+                "INSERT INTO wal_probe(id, body) VALUES (?1, ?2)",
+                rusqlite::params![idx, format!("payload-{idx}")],
+            )
+            .unwrap();
+    }
+
+    // Copy the DB and its uncheckpointed `-wal` without `-shm` while `writer`
+    // is still open (so SQLite does not auto-checkpoint on close), simulating
+    // an unclean container stop that requires WAL recovery on startup.
+    let target_dir = tempfile::tempdir().unwrap();
+    let target_db = target_dir.path().join("recovered.db");
+    std::fs::copy(&source_db, &target_db).unwrap();
+    let source_wal = crate::db::maintenance::sqlite_sidecar_path(&source_db, "wal");
+    let target_wal = crate::db::maintenance::sqlite_sidecar_path(&target_db, "wal");
+    assert!(
+        std::fs::metadata(&source_wal).unwrap().len() > 0,
+        "source WAL must contain uncheckpointed frames"
+    );
+    std::fs::copy(&source_wal, &target_wal).unwrap();
+    drop(writer);
+
+    let mut config = StorageConfig::for_test(target_db.clone());
+    config.pool_size = 8;
+    config.wal_mode = true;
+    let pool = init_pool(&config).unwrap();
+    let conn = pool.get().unwrap();
+    let mode: String = conn
+        .query_row("PRAGMA journal_mode", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(mode.to_ascii_lowercase(), "wal");
+    let recovered_rows: i64 = conn
+        .query_row("SELECT COUNT(*) FROM wal_probe", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(recovered_rows, 200);
+}
+
+#[test]
+fn bootstrap_and_pool_pragma_init_do_not_require_write_lock_on_existing_wal_db() {
+    let dir = tempfile::tempdir().unwrap();
+    let db_path = dir.path().join("wal-writer-lock.db");
+    let mut config = StorageConfig::for_test(db_path.clone());
+    config.pool_size = 8;
+    config.wal_mode = true;
+    let initial_pool = init_pool(&config).unwrap();
+    drop(initial_pool);
+
+    // Hold a SQLite write lock in an external connection to simulate another
+    // active writer during startup pool initialization.
+    let mut writer = rusqlite::Connection::open(&db_path).unwrap();
+    let tx = writer
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .unwrap();
+    tx.execute(
+        "CREATE TABLE IF NOT EXISTS lock_probe(id INTEGER PRIMARY KEY)",
+        [],
+    )
+    .unwrap();
+
+    let started = std::time::Instant::now();
+    let bootstrap_conn = super::super::pool_bootstrap::bootstrap_sqlite_database(&config).unwrap();
+    let storage = config.clone();
+    let manager = SqliteConnectionManager::file(&config.db_path)
+        .with_init(move |conn| configure_connection_pragmas(conn, &storage));
+    let pool = Pool::builder()
+        .max_size(config.pool_size)
+        .connection_timeout(std::time::Duration::from_secs(2))
+        .thread_pool(shared_scheduled_thread_pool())
+        .build(manager)
+        .unwrap();
+    drop(bootstrap_conn);
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(1),
+        "WAL bootstrap + pool init blocked on active writer: {:?}",
+        started.elapsed()
+    );
+
+    let reader = pool.get().unwrap();
+    let mode: String = reader
+        .query_row("PRAGMA journal_mode", [], |row| row.get(0))
+        .unwrap();
+    let busy_timeout: i64 = reader
+        .query_row("PRAGMA busy_timeout", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(mode.to_ascii_lowercase(), "wal");
+    assert_eq!(busy_timeout, 5000);
+    drop(reader);
+    drop(pool);
+    tx.commit().unwrap();
+}
+
+#[test]
+fn init_pool_transitions_legacy_delete_journal_mode_to_wal_with_full_pool() {
+    let dir = tempfile::tempdir().unwrap();
+    let db_path = dir.path().join("delete-to-wal.db");
+    let conn = rusqlite::Connection::open(&db_path).unwrap();
+    conn.execute_batch(
+        "PRAGMA journal_mode=DELETE;
+         CREATE TABLE legacy_mode_probe(id INTEGER PRIMARY KEY);",
+    )
+    .unwrap();
+    drop(conn);
+
+    let mut config = StorageConfig::for_test(db_path);
+    config.pool_size = 8;
+    config.wal_mode = true;
+    let pool = init_pool(&config).unwrap();
+    let conn = pool.get().unwrap();
+    let mode: String = conn
+        .query_row("PRAGMA journal_mode", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(mode.to_ascii_lowercase(), "wal");
+}
