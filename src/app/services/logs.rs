@@ -19,13 +19,23 @@ impl CortexService {
         })
     }
 
+    /// Liveness probe for `/health`, `/ready`, and the MCP status tool.
+    ///
+    /// Deliberately skips `run_db`'s read-permit semaphore: queued heavy reads
+    /// would otherwise starve the probe, so a busy-but-healthy database reported
+    /// 503 "database worker limit reached". It still takes a pooled connection
+    /// (bounded by the pool's own timeout), so a genuinely exhausted or broken
+    /// pool still fails the check.
     pub async fn health_check(&self) -> ServiceResult<()> {
-        self.run_db("health_check", |pool| {
+        let pool = Arc::clone(&self.pool);
+        tokio::task::spawn_blocking(move || {
             let conn = pool.get()?;
             conn.query_row("SELECT 1", [], |_| Ok(()))?;
-            Ok(())
+            anyhow::Ok(())
         })
         .await
+        .map_err(|e| ServiceError::Internal(anyhow::anyhow!("Task join error: {e}")))?
+        .map_err(ServiceError::classify_db_error)
     }
 
     pub async fn search_logs(&self, req: SearchLogsRequest) -> ServiceResult<SearchLogsResponse> {
