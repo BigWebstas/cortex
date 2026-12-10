@@ -211,3 +211,23 @@ fn linux_path_replaced() {
         "path should be replaced: {t}"
     );
 }
+
+#[test]
+fn rtp_cseq_hex_values_collapse() {
+    let a = normalize_template("[in#0/rtsp @ 0x562d482c5240] RTP: PT=60: bad cseq c5cf expected=1ff3");
+    let b = normalize_template("[in#0/rtsp @ 0x55b8a5232d00] RTP: PT=60: bad cseq 8bea expected=dcff");
+    assert_eq!(a, b, "{a} vs {b}");
+}
+
+#[test]
+fn relative_path_replaced() {
+    let t = normalize_template("Failed to sync (path=plugins/store/a_builtin.json error=x");
+    assert!(t.contains("<path>"), "expected <path> in: {t}");
+}
+
+#[test]
+fn python_bytes_literal_collapses() {
+    let a = normalize_template("Can't decode payload b'{\"a\":1,\"b\":2}\\x95\\x04 layzspa/times{\"CONTENT\":\"TIMES\"}");
+    let b = normalize_template("Can't decode payload b'{\"z\":9}\\xe4\\x03 other");
+    assert_eq!(a, b, "{a} vs {b}");
+}
