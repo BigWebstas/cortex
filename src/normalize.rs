@@ -17,7 +17,7 @@
 use sha2::{Digest, Sha256};
 
 /// Bump this whenever `normalize_template`'s output changes for any input.
-pub(crate) const NORMALIZER_VERSION: i64 = 1;
+pub(crate) const NORMALIZER_VERSION: i64 = 2;
 
 /// Normalise a message into a template by replacing variable runs with
 /// placeholders.
@@ -27,9 +27,12 @@ pub(crate) const NORMALIZER_VERSION: i64 = 1;
 /// 2. RFC 3164 timestamp prefix — replace leading `Mon DD HH:MM:SS ` with `<ts> `
 /// 3. UUID (8-4-4-4-12 hex) → `<uuid>`
 /// 4. IPv4 / IPv4:port → `<ip>` / `<ip>:<n>`
-/// 5. Long hex run (≥ 8 chars) → `<hex>`
-/// 6. Quoted string (single or double, ≤ 200 chars) → `<str>`
-/// 7. Linux absolute path (`/…/…`) → `<path>`
+/// 5. Long hex run (≥ 8 chars) → `<hex>`; short hex value after `cseq ` or
+///    `expected=` (RTP sequence numbers) → `<hex>`
+/// 6. Quoted string (single or double, ≤ 200 chars) → `<str>`; a Python bytes
+///    literal (`b'…`) of any length swallows the rest of the message
+/// 7. Linux absolute path (`/…/…`) → `<path>`; relative path with ≥ 2 `/`
+///    (or one `/` and a `.`) → `<path>`
 /// 8. Numeric run → `<n>`
 /// 9. Non-ASCII codepoints pass through intact.
 pub(crate) fn normalize_template(msg: &str) -> String {
@@ -38,6 +41,16 @@ pub(crate) fn normalize_template(msg: &str) -> String {
     // If a JSON object/array is embedded within the message, replace just that
     // span. We do a simple brace/bracket counter without a full parser so we
     // stay allocation-light.
+    // Python bytes literal (`b'...'` / `b"..."`): payloads are binary noise and
+    // vary per message, so cut the message there before any other pass.
+    let cut;
+    let msg = match bytes_literal_start(msg) {
+        Some(pos) => {
+            cut = format!("{}<str>", &msg[..pos]);
+            cut.as_str()
+        }
+        None => msg,
+    };
     let msg = strip_json_spans(msg);
 
     let bytes = msg.as_bytes();
@@ -85,6 +98,19 @@ pub(crate) fn normalize_template(msg: &str) -> String {
                     i = j;
                 }
             }
+            continue;
+        }
+
+        // Short hex value following `cseq ` / `expected=` (RTP sequence numbers).
+        if is_hex(b)
+            && (out.ends_with("cseq ") || out.ends_with("expected="))
+        {
+            let mut j = i;
+            while j < bytes.len() && is_hex(bytes[j]) {
+                j += 1;
+            }
+            out.push_str("<hex>");
+            i = j;
             continue;
         }
 
@@ -140,6 +166,34 @@ pub(crate) fn normalize_template(msg: &str) -> String {
             }
         }
 
+        // Relative path: a word-char token with >= 2 '/' (or one '/' and a '.'),
+        // starting at a token boundary, e.g. `plugins/store/x.json`.
+        if b.is_ascii_alphanumeric()
+            && (i == 0 || !(bytes[i - 1].is_ascii_alphanumeric() || bytes[i - 1] == b'_'))
+        {
+            let mut j = i;
+            let (mut slashes, mut dots) = (0, 0);
+            while j < bytes.len() {
+                let c = bytes[j];
+                if c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-' | b'~') {
+                    j += 1;
+                } else if c == b'/' && j + 1 < bytes.len() && bytes[j + 1].is_ascii_alphanumeric() {
+                    slashes += 1;
+                    j += 1;
+                } else if c == b'.' && j + 1 < bytes.len() && bytes[j + 1].is_ascii_alphanumeric() {
+                    dots += 1;
+                    j += 1;
+                } else {
+                    break;
+                }
+            }
+            if slashes >= 2 || (slashes == 1 && dots >= 1) {
+                out.push_str("<path>");
+                i = j;
+                continue;
+            }
+        }
+
         // Numeric run
         if b.is_ascii_digit() {
             let mut j = i;
@@ -156,6 +210,17 @@ pub(crate) fn normalize_template(msg: &str) -> String {
     }
 
     out
+}
+
+/// Byte offset of a Python bytes-literal prefix (`b'` or `b"`) at a token
+/// boundary, if any.
+fn bytes_literal_start(msg: &str) -> Option<usize> {
+    let bytes = msg.as_bytes();
+    (0..bytes.len().saturating_sub(1)).find(|&i| {
+        bytes[i] == b'b'
+            && matches!(bytes[i + 1], b'\'' | b'"')
+            && (i == 0 || !(bytes[i - 1].is_ascii_alphanumeric() || bytes[i - 1] == b'_'))
+    })
 }
 
 /// Compute a stable SHA-256 hex digest of a normalized template.
