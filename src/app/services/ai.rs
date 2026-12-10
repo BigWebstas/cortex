@@ -143,7 +143,7 @@ impl CortexService {
         let from = parse_optional_timestamp(req.since.as_deref(), "since")?;
         let to = parse_optional_timestamp(req.until.as_deref(), "until")?;
         let result = self
-            .run_db("list_ai_incidents", move |pool| {
+            .run_heavy_db("list_ai_incidents", move |pool| {
                 db::search_ai_incidents(
                     pool,
                     &db::AiIncidentParams {

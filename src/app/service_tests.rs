@@ -3406,6 +3406,10 @@ async fn incident_lists_obey_heavy_read_admission() {
         .await
         .unwrap();
     assert!(
+        matches!(service.list_ai_incidents(AiIncidentRequest::default()).await,
+        Err(ServiceError::Busy(message)) if message == "heavy_read_limited")
+    );
+    assert!(
         matches!(service.list_ai_skill_incidents(AiSkillIncidentRequest::default()).await,
         Err(ServiceError::Busy(message)) if message == "heavy_read_limited")
     );
