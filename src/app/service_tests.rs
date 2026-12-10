@@ -2019,6 +2019,26 @@ async fn health_check_runs_simple_database_query() {
 }
 
 #[tokio::test]
+async fn health_check_ignores_exhausted_read_permits() {
+    let (service, _pool, _dir) = test_service();
+    let all = service.db_permits.available_permits() as u32;
+    let _held = service
+        .db_permits
+        .clone()
+        .acquire_many_owned(all)
+        .await
+        .expect("db permits");
+
+    service.health_check().await.unwrap();
+    // Control: the permits really are exhausted for ordinary reads.
+    let err = service.run_db("control", |_| Ok(())).await.unwrap_err();
+    assert!(
+        matches!(err, ServiceError::Busy(_)),
+        "expected Busy, got {err:?}"
+    );
+}
+
+#[tokio::test]
 async fn ai_service_methods_return_seeded_data() {
     let (service, pool, _dir) = test_service();
     insert_logs_batch(
@@ -2350,10 +2370,10 @@ async fn llm_invocations_checked_returns_recent_rows_filtered() {
 async fn run_db_emits_timing_trace_on_success() {
     let (service, _pool, _dir) = test_service();
 
-    service.health_check().await.unwrap();
+    service.run_db("timing_test", |_| Ok(())).await.unwrap();
 
     assert!(logs_contain("db op ok"));
-    assert!(logs_contain("op=\"health_check\""));
+    assert!(logs_contain("op=\"timing_test\""));
     assert!(logs_contain("permit_ms"));
     assert!(logs_contain("exec_ms"));
 }
